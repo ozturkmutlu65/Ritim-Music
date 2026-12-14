@@ -38,8 +38,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.Result
+import com.android.ritim.data.model.MusicItem
 import com.android.ritim.data.model.Section
 import com.android.ritim.data.model.Song
+import com.android.ritim.ui.AppActions
 import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.LoadingBox
@@ -209,7 +211,7 @@ fun SectionView(section: Section) {
                     items(songs, key = { it.id }) { song ->
                         SongRow(
                             song = song,
-                            onClick = { actions.openItem(song, songs, section.title) },
+                            onClick = { actions.startRadio(song, section.title) },
                             onMore = { actions.showSongMenu(song) },
                             modifier = Modifier.width(320.dp),
                         )
@@ -221,7 +223,7 @@ fun SectionView(section: Section) {
                 section.items.forEach { item ->
                     MusicItemRow(
                         item = item,
-                        onClick = { actions.openItem(item, songs, section.title) },
+                        onClick = { openHomeItem(actions, item, section.title) },
                         onMore = (item as? Song)?.let { song -> { actions.showSongMenu(song) } },
                     )
                 }
@@ -234,7 +236,7 @@ fun SectionView(section: Section) {
                 items(section.items, key = { it::class.simpleName + it.id }) { item ->
                     MusicItemCard(
                         item = item,
-                        onClick = { actions.openItem(item, songs, section.title) },
+                        onClick = { openHomeItem(actions, item, section.title) },
                         onLongClick = (item as? Song)?.let { song ->
                             { actions.showSongMenu(song) }
                         },
@@ -254,4 +256,15 @@ private fun greeting(): Int = when (Calendar.getInstance().get(Calendar.HOUR_OF_
     in 12..17 -> R.string.greeting_afternoon
     in 18..22 -> R.string.greeting_evening
     else -> R.string.greeting_night
+}
+
+/**
+ * A song on the home page plays with songs like it (autoplay), not the rest of its section:
+ * the section's play button is there for that. Anything else opens its page.
+ */
+private fun openHomeItem(actions: AppActions, item: MusicItem, source: String) {
+    when (item) {
+        is Song -> actions.startRadio(item, source)
+        else -> actions.openItem(item)
+    }
 }
