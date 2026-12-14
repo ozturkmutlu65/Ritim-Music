@@ -112,16 +112,14 @@ data class RadioStation(
     val codec: String? = null,
     val bitrate: Int? = null,
 ) {
-    /** Second line in lists: "pop, turkish • MP3 128 kbps" */
+    /** Second line in lists: "pop, turkish, 90s" */
     val details: String
-        get() = listOfNotNull(
-            tags?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(3)
-                ?.joinToString(", ")?.takeIf { it.isNotEmpty() },
-            listOfNotNull(
-                codec?.takeIf { it.isNotBlank() && it != "UNKNOWN" },
-                bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
-            ).joinToString(" ").takeIf { it.isNotEmpty() },
-        ).joinToString(" • ")
+        get() = tags?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.take(3)
+            ?.joinToString(", ")
+            .orEmpty()
 }
 
 /**

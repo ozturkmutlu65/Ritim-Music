@@ -139,29 +139,25 @@ object RadioCatalog {
     }
 
     /**
-     * The well known national stations among [stations], in the order of [WELL_KNOWN]: one
-     * station each, the most listened ([stations] come most listened first) and preferably the
-     * main stream ("Kral FM" rather than "Kral 45'lik" for Kral). Only for Turkey: elsewhere it's
-     * empty and the most listened stations are shown instead.
+     * The well known national stations among [stations], in the order of [WELL_KNOWN]: the
+     * most listened stream named exactly like each ([stations] come most listened first), so
+     * "Kral Pop Alternatif 2" or "Power Dance" never stand in for Kral Pop or Power FM. Only
+     * for Turkey: elsewhere it's empty and the most listened stations are shown instead.
      */
     fun wellKnown(stations: List<RadioStation>): List<RadioStation> {
-        val exact = mutableMapOf<Int, RadioStation>()
-        val prefix = mutableMapOf<Int, RadioStation>()
+        val picked = mutableMapOf<Int, RadioStation>()
 
         for (station in stations) {
             if (!station.country.equals("TR", ignoreCase = true)) {
                 continue
             }
-            val names = nameForms(station.name)
-            WELL_KNOWN.indexOfFirst { known -> known.variants.any { it in names.exact } }
+            val forms = nameForms(station.name)
+            WELL_KNOWN.indexOfFirst { known -> known.variants.any { it in forms } }
                 .takeIf { it >= 0 }
-                ?.let { exact.putIfAbsent(it, station) }
-            WELL_KNOWN.indexOfFirst { known ->
-                known.variants.any { variant -> names.prefixes.any { it.startsWith(variant) } }
-            }.takeIf { it >= 0 }?.let { prefix.putIfAbsent(it, station) }
+                ?.let { picked.putIfAbsent(it, station) }
         }
 
-        return WELL_KNOWN.indices.mapNotNull { exact[it] ?: prefix[it] }
+        return WELL_KNOWN.indices.mapNotNull { picked[it] }
     }
 
     /**
@@ -171,8 +167,8 @@ object RadioCatalog {
     fun displayName(name: String, countryCode: String?): String {
         val trimmed = name.trim().replace(SPACES, " ")
         if (countryCode.equals("TR", ignoreCase = true)) {
-            val names = nameForms(trimmed)
-            WELL_KNOWN.firstOrNull { known -> known.variants.any { it in names.exact } }
+            val forms = nameForms(trimmed)
+            WELL_KNOWN.firstOrNull { known -> known.variants.any { it in forms } }
                 ?.let { return it.name }
         }
 
@@ -189,22 +185,16 @@ object RadioCatalog {
         return trimmed
     }
 
-    private class NameForms(
-        /** Normalized forms that must match a variant exactly */
-        val exact: Set<String>,
-        /** Normalized forms a variant may start */
-        val prefixes: List<String>,
-    )
-
     /**
-     * Ways to compare a station name with [WELL_KNOWN] variants, each with spaces around:
-     * as it is, without "FM"/"Radyo", and also without the country ("Virgin Radio Türkiye").
+     * Normalized forms of a station name to compare with [WELL_KNOWN] variants, each with
+     * spaces around: as it is, without "FM"/"Radyo", and also without the country, city,
+     * frequency or bitrate ("Power FM 100.0 İstanbul", "Virgin Radio Türkiye").
      */
-    private fun nameForms(name: String): NameForms {
+    private fun nameForms(name: String): Set<String> {
         val full = " ${normalize(name)} "
         val short = full.replace(GENERIC_WORDS, " ").replace(SPACES, " ")
         val bare = short.replace(EXTRA_WORDS, " ").replace(SPACES, " ")
-        return NameForms(exact = setOf(full, short, bare), prefixes = listOf(full, short))
+        return setOf(full, short, bare)
     }
 
     private class KnownStation(
@@ -218,8 +208,8 @@ object RadioCatalog {
 
     private val GENERIC_WORDS = Regex("\\b(fm|radyo|radio)\\b")
     private val EXTRA_WORDS = Regex(
-        "\\b(turkey|turkiye|tr|turkiye nin|official|resmi|canli|live|yayin|online|hd|stream|" +
-                "[0-9]+ ?kbps|[0-9]+k)\\b"
+        "\\b(turkey|turkiye|tr|official|resmi|canli|live|yayin|online|hd|stream|" +
+                "istanbul|ankara|izmir|[0-9]+ ?kbps|[0-9]+k|[0-9]+( [0-9]+)?)\\b"
     )
     private val SPACES = Regex(" +")
 
