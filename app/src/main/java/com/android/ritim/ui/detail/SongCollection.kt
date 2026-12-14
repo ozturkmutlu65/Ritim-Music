@@ -286,7 +286,7 @@ fun DownloadBadge(download: Downloads.Item) {
             )
 
             else -> CircularProgressIndicator(
-                progress = { percent / 100f },
+                progress = { (percent ?: 0f) / 100f },
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
             )
