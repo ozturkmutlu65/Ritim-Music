@@ -22,14 +22,17 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,13 +53,18 @@ import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.NameDialog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen() {
     val library by Ritim.library.library.collectAsStateWithLifecycle()
     val downloads by Downloads.items.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current
     var creating by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -79,90 +87,103 @@ fun LibraryScreen() {
             }
         }
 
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "liked") {
-                LibraryRow(
-                    title = stringResource(R.string.liked_songs),
-                    subtitle = pluralStringResource(
-                        R.plurals.song_count,
-                        library.liked.size,
-                        library.liked.size,
-                    ),
-                    onClick = { actions.navigate(Routes.LIKED) },
-                ) {
-                    GradientTile(
-                        icon = Icons.Rounded.Favorite,
-                        colors = listOf(Color(0xFF4A2FBD), Color(0xFF8E7CF0)),
-                    )
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    Downloads.refresh()
+                    delay(REFRESH_FEEDBACK_MS)
+                    refreshing = false
                 }
-            }
-
-            item(key = "downloads") {
-                val downloaded = downloads.values.count { it.state == Downloads.State.COMPLETED }
-                LibraryRow(
-                    title = stringResource(R.string.downloads),
-                    subtitle = pluralStringResource(R.plurals.song_count, downloaded, downloaded),
-                    onClick = { actions.navigate(Routes.DOWNLOADS) },
-                ) {
-                    GradientTile(
-                        icon = Icons.Rounded.DownloadDone,
-                        colors = listOf(Color(0xFFB4441E), Color(0xFFFF8A65)),
-                    )
-                }
-            }
-
-            item(key = "history") {
-                LibraryRow(
-                    title = stringResource(R.string.history),
-                    subtitle = pluralStringResource(
-                        R.plurals.song_count,
-                        library.history.size,
-                        library.history.size,
-                    ),
-                    onClick = { actions.navigate(Routes.HISTORY) },
-                ) {
-                    GradientTile(
-                        icon = Icons.Rounded.History,
-                        colors = listOf(Color(0xFF0F6E5C), Color(0xFF39C3A2)),
-                    )
-                }
-            }
-
-            item(key = "new") {
-                LibraryRow(
-                    title = stringResource(R.string.new_playlist),
-                    subtitle = null,
-                    onClick = { creating = true },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                        contentAlignment = Alignment.Center,
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "liked") {
+                    LibraryRow(
+                        title = stringResource(R.string.liked_songs),
+                        subtitle = pluralStringResource(
+                            R.plurals.song_count,
+                            library.liked.size,
+                            library.liked.size,
+                        ),
+                        onClick = { actions.navigate(Routes.LIKED) },
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        GradientTile(
+                            icon = Icons.Rounded.Favorite,
+                            colors = listOf(Color(0xFF4A2FBD), Color(0xFF8E7CF0)),
+                        )
                     }
                 }
-            }
 
-            items(library.playlists, key = { it.id }) { playlist ->
-                LibraryRow(
-                    title = playlist.name,
-                    subtitle = stringResource(R.string.your_playlist) + " • " +
-                            pluralStringResource(
-                                R.plurals.song_count,
-                                playlist.songs.size,
-                                playlist.songs.size,
-                            ),
-                    onClick = { actions.openUserPlaylist(playlist.id) },
-                ) {
-                    Artwork(
-                        url = playlist.songs.firstOrNull()?.thumbnailUrl,
-                        modifier = Modifier.size(64.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
-                    )
+                item(key = "downloads") {
+                    val downloaded = downloads.values.count { it.state == Downloads.State.COMPLETED }
+                    LibraryRow(
+                        title = stringResource(R.string.downloads),
+                        subtitle = pluralStringResource(R.plurals.song_count, downloaded, downloaded),
+                        onClick = { actions.navigate(Routes.DOWNLOADS) },
+                    ) {
+                        GradientTile(
+                            icon = Icons.Rounded.DownloadDone,
+                            colors = listOf(Color(0xFFB4441E), Color(0xFFFF8A65)),
+                        )
+                    }
+                }
+
+                item(key = "history") {
+                    LibraryRow(
+                        title = stringResource(R.string.history),
+                        subtitle = pluralStringResource(
+                            R.plurals.song_count,
+                            library.history.size,
+                            library.history.size,
+                        ),
+                        onClick = { actions.navigate(Routes.HISTORY) },
+                    ) {
+                        GradientTile(
+                            icon = Icons.Rounded.History,
+                            colors = listOf(Color(0xFF0F6E5C), Color(0xFF39C3A2)),
+                        )
+                    }
+                }
+
+                item(key = "new") {
+                    LibraryRow(
+                        title = stringResource(R.string.new_playlist),
+                        subtitle = null,
+                        onClick = { creating = true },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                        }
+                    }
+                }
+
+                items(library.playlists, key = { it.id }) { playlist ->
+                    LibraryRow(
+                        title = playlist.name,
+                        subtitle = stringResource(R.string.your_playlist) + " • " +
+                                pluralStringResource(
+                                    R.plurals.song_count,
+                                    playlist.songs.size,
+                                    playlist.songs.size,
+                                ),
+                        onClick = { actions.openUserPlaylist(playlist.id) },
+                    ) {
+                        Artwork(
+                            url = playlist.songs.firstOrNull()?.thumbnailUrl,
+                            modifier = Modifier.size(64.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
+                        )
+                    }
                 }
             }
         }
@@ -237,3 +258,6 @@ private fun GradientTile(icon: ImageVector, colors: List<Color>) {
         )
     }
 }
+
+/** How long the refresh indicator stays: reading local data is instant */
+private const val REFRESH_FEEDBACK_MS = 400L

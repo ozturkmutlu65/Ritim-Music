@@ -221,7 +221,10 @@ object Downloads {
         ).show()
     }
 
-    private fun refresh() {
+    /**
+     * Read the downloads again.
+     */
+    fun refresh() {
         val downloads = mutableListOf<Download>()
         try {
             manager.downloadIndex.getDownloads().use { cursor ->

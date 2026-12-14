@@ -268,6 +268,7 @@ fun DownloadsScreen() {
         source = title,
         emptyMessage = stringResource(R.string.downloads_empty),
         downloadable = false,
+        onRefresh = { Downloads.refresh() },
     )
 }
 

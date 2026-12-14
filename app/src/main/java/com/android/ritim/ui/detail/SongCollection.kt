@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,8 +36,13 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +65,8 @@ import com.android.ritim.ui.components.MessageBox
 import com.android.ritim.ui.components.SongRow
 import com.android.ritim.ui.components.formatDuration
 import com.android.ritim.ui.components.rememberArtworkColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A page listing songs under a big header: albums, playlists, liked songs, history.
@@ -67,8 +75,10 @@ import com.android.ritim.ui.components.rememberArtworkColor
  * @param numbered Show track numbers instead of covers (albums)
  * @param userPlaylistId The user playlist shown, so the song menu can remove songs from it
  * @param actions Extra buttons in the top bar
+ * @param onRefresh Enables pull to refresh
  * @param extraContent More items after the songs (an artist's albums...)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongCollection(
     title: String,
@@ -84,8 +94,11 @@ fun SongCollection(
     downloadable: Boolean = true,
     userPlaylistId: String? = null,
     actions: @Composable () -> Unit = {},
+    onRefresh: (suspend () -> Unit)? = null,
     extraContent: LazyListScope.() -> Unit = {},
 ) {
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val appActions = LocalAppActions.current
     val playerState by Ritim.player.state.collectAsStateWithLifecycle()
     val downloads by Downloads.items.collectAsStateWithLifecycle()
@@ -99,150 +112,170 @@ fun SongCollection(
     val background = MaterialTheme.colorScheme.background
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            item(key = "header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(headerColor, background)))
-                        .statusBarsPadding()
-                        .padding(top = 56.dp, start = 20.dp, end = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Artwork(
-                        url = artworkUrl,
-                        modifier = Modifier.size(230.dp),
-                        shape = artworkShape,
-                        placeholder = placeholder,
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    subtitle?.takeIf { it.isNotBlank() }?.let {
-                        Spacer(Modifier.height(4.dp))
+        val list: @Composable () -> Unit = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                item(key = "header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(headerColor, background)))
+                            .statusBarsPadding()
+                            .padding(top = 56.dp, start = 20.dp, end = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Artwork(
+                            url = artworkUrl,
+                            modifier = Modifier.size(230.dp),
+                            shape = artworkShape,
+                            placeholder = placeholder,
+                        )
+                        Spacer(Modifier.height(20.dp))
                         Text(
-                            text = it,
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        subtitle?.takeIf { it.isNotBlank() }?.let {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                item(key = "controls") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val totalMs = songs.sumOf { it.durationMs ?: 0L }
+                        Text(
+                            text = listOfNotNull(
+                                pluralStringResource(R.plurals.song_count, songs.size, songs.size),
+                                totalMs.takeIf { it > 0 }?.let { formatDuration(it) },
+                            ).joinToString(" • "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (songs.isNotEmpty() && downloadable) {
+                            val songDownloads = songs.mapNotNull { downloads[it.id] }
+                            val allDone = songDownloads.size == songs.size &&
+                                    songDownloads.all { it.state == Downloads.State.COMPLETED }
+                            val inProgress = songDownloads.any {
+                                it.state == Downloads.State.QUEUED ||
+                                        it.state == Downloads.State.DOWNLOADING
+                            }
+                            IconButton(
+                                onClick = {
+                                    when {
+                                        allDone -> appActions.toast(R.string.all_downloaded)
+                                        inProgress -> appActions.toast(R.string.downloading)
+                                        else -> {
+                                            Downloads.download(context, songs)
+                                            appActions.toast(R.string.download_started)
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = when {
+                                        allDone -> Icons.Rounded.DownloadDone
+                                        inProgress -> Icons.Rounded.Downloading
+                                        else -> Icons.Rounded.Download
+                                    },
+                                    contentDescription = stringResource(R.string.download_all),
+                                    tint = when (allDone) {
+                                        true -> MaterialTheme.colorScheme.primary
+                                        false -> LocalContentColor.current
+                                    },
+                                )
+                            }
+                        }
+                        if (songs.isNotEmpty()) {
+                            IconButton(
+                                onClick = { Ritim.player.play(songs, source = source, shuffle = true) },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = stringResource(R.string.shuffle),
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            FilledIconButton(
+                                onClick = { Ritim.player.play(songs, source = source) },
+                                modifier = Modifier.size(56.dp),
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.play),
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (songs.isEmpty()) {
+                    item(key = "empty") {
+                        MessageBox(
+                            message = emptyMessage,
+                            modifier = Modifier.height(240.dp),
+                            icon = placeholder,
                         )
                     }
                 }
-            }
 
-            item(key = "controls") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val totalMs = songs.sumOf { it.durationMs ?: 0L }
-                    Text(
-                        text = listOfNotNull(
-                            pluralStringResource(R.plurals.song_count, songs.size, songs.size),
-                            totalMs.takeIf { it > 0 }?.let { formatDuration(it) },
-                        ).joinToString(" • "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (songs.isNotEmpty() && downloadable) {
-                        val songDownloads = songs.mapNotNull { downloads[it.id] }
-                        val allDone = songDownloads.size == songs.size &&
-                                songDownloads.all { it.state == Downloads.State.COMPLETED }
-                        val inProgress = songDownloads.any {
-                            it.state == Downloads.State.QUEUED ||
-                                    it.state == Downloads.State.DOWNLOADING
-                        }
-                        IconButton(
-                            onClick = {
-                                when {
-                                    allDone -> appActions.toast(R.string.all_downloaded)
-                                    inProgress -> appActions.toast(R.string.downloading)
-                                    else -> {
-                                        Downloads.download(context, songs)
-                                        appActions.toast(R.string.download_started)
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = when {
-                                    allDone -> Icons.Rounded.DownloadDone
-                                    inProgress -> Icons.Rounded.Downloading
-                                    else -> Icons.Rounded.Download
-                                },
-                                contentDescription = stringResource(R.string.download_all),
-                                tint = when (allDone) {
-                                    true -> MaterialTheme.colorScheme.primary
-                                    false -> LocalContentColor.current
-                                },
-                            )
-                        }
-                    }
-                    if (songs.isNotEmpty()) {
-                        IconButton(
-                            onClick = { Ritim.player.play(songs, source = source, shuffle = true) },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = stringResource(R.string.shuffle),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        FilledIconButton(
-                            onClick = { Ritim.player.play(songs, source = source) },
-                            modifier = Modifier.size(56.dp),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.play),
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (songs.isEmpty()) {
-                item(key = "empty") {
-                    MessageBox(
-                        message = emptyMessage,
-                        modifier = Modifier.height(240.dp),
-                        icon = placeholder,
+                itemsIndexed(songs, key = { index, song -> "$index/${song.id}" }) { index, song ->
+                    SongRow(
+                        song = song,
+                        onClick = { appActions.openItem(song, songs, source) },
+                        onMore = { appActions.showSongMenu(song, userPlaylistId) },
+                        isCurrent = song.id == currentId,
+                        number = if (numbered) index + 1 else null,
+                        showArtwork = !numbered,
+                        trailing = downloads[song.id]?.let { download ->
+                            @Composable { DownloadBadge(download) }
+                        },
                     )
                 }
-            }
 
-            itemsIndexed(songs, key = { index, song -> "$index/${song.id}" }) { index, song ->
-                SongRow(
-                    song = song,
-                    onClick = { appActions.openItem(song, songs, source) },
-                    onMore = { appActions.showSongMenu(song, userPlaylistId) },
-                    isCurrent = song.id == currentId,
-                    number = if (numbered) index + 1 else null,
-                    showArtwork = !numbered,
-                    trailing = downloads[song.id]?.let { download ->
-                        @Composable { DownloadBadge(download) }
-                    },
-                )
+                extraContent()
             }
+        }
 
-            extraContent()
+        when (val refresh = onRefresh) {
+            null -> list()
+            else -> PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    scope.launch {
+                        refreshing = true
+                        refresh()
+                        delay(REFRESH_FEEDBACK_MS)
+                        refreshing = false
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                list()
+            }
         }
 
         // Top bar over the header
@@ -300,3 +333,6 @@ fun DownloadBadge(download: Downloads.Item) {
         )
     }
 }
+
+/** How long the refresh indicator stays: reading local data is instant */
+private const val REFRESH_FEEDBACK_MS = 400L
