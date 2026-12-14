@@ -136,6 +136,8 @@
     <string name="downloading">İndiriliyor</string>
     <string name="downloaded">İndirildi</string>
     <string name="download_failed">İndirilemedi</string>
+    <string name="download_failed_reason">“%1$s” indirilemedi: %2$s</string>
+    <string name="unknown_error">bilinmeyen hata</string>
     <string name="all_downloaded">Hepsi indirildi</string>
     <string name="remove_download">İndirmeyi kaldır</string>
     <string name="cancel_download">İndirmeyi iptal et</string>

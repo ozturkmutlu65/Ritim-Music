@@ -1,7 +1,10 @@
 package com.android.ritim.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -27,6 +30,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         Ritim.player.connect()
+
+        // Download progress shows in a notification (media controls don't need the permission)
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
 
         if (savedInstanceState == null && intent?.action == ACTION_OPEN_PLAYER) {
             openPlayerRequest++

@@ -278,11 +278,19 @@ fun DownloadBadge(download: Downloads.Item) {
             modifier = Modifier.size(18.dp),
         )
 
-        Downloads.State.QUEUED, Downloads.State.DOWNLOADING -> CircularProgressIndicator(
-            progress = { download.percent / 100f },
-            modifier = Modifier.size(16.dp),
-            strokeWidth = 2.dp,
-        )
+        Downloads.State.QUEUED, Downloads.State.DOWNLOADING -> when (val percent = download.percent) {
+            // Size not known yet: spinning
+            null, 0f -> CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+            )
+
+            else -> CircularProgressIndicator(
+                progress = { percent / 100f },
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+            )
+        }
 
         Downloads.State.FAILED -> Icon(
             imageVector = Icons.Rounded.ErrorOutline,

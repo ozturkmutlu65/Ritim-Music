@@ -1,7 +1,10 @@
 package com.android.ritim.playback
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -16,6 +19,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import com.android.ritim.R
 import com.android.ritim.data.model.Song
 import com.android.ritim.data.model.isRadio
 import com.android.ritim.data.youtube.StreamResolver
@@ -37,13 +41,15 @@ object Downloads {
     data class Item(
         val song: Song,
         val state: State,
-        val percent: Float,
+        /** 0..100, null when the size isn't known yet */
+        val percent: Float?,
     )
 
     enum class State { QUEUED, DOWNLOADING, COMPLETED, FAILED }
 
     private const val LOG_TAG = "Downloads"
     private const val DIRECTORY = "downloads"
+    private const val PROGRESS_INTERVAL_MS = 1000L
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -96,10 +102,20 @@ object Downloads {
                     download: Download,
                     finalException: Exception?,
                 ) {
-                    finalException?.let {
-                        Log.e(LOG_TAG, "Download of ${download.request.id} failed", it)
+                    Log.i(LOG_TAG, "${download.request.id}: state ${download.state}")
+                    if (download.state == Download.STATE_FAILED) {
+                        Log.e(LOG_TAG, "Download of ${download.request.id} failed", finalException)
+                        showFailure(download, finalException)
                     }
                     refresh()
+                    watchProgress()
+                }
+
+                override fun onInitialized(downloadManager: DownloadManager) {
+                    refresh()
+                    if (downloadManager.currentDownloads.isNotEmpty()) {
+                        watchProgress()
+                    }
                 }
 
                 override fun onDownloadRemoved(
@@ -130,13 +146,22 @@ object Downloads {
                 val request = DownloadRequest.Builder(song.id, StreamResolver.uriOf(song.id))
                     .setData(json.encodeToString(Song.serializer(), song).toByteArray())
                     .build()
-                DownloadService.sendAddDownload(
-                    context,
-                    RitimDownloadService::class.java,
-                    request,
-                    false,
-                )
+                try {
+                    DownloadService.sendAddDownload(
+                        context,
+                        RitimDownloadService::class.java,
+                        request,
+                        false,
+                    )
+                } catch (e: Exception) {
+                    // The service couldn't be started (background start limits): download
+                    // without it, it goes on while the app is open
+                    Log.w(LOG_TAG, "Download service unavailable, downloading directly", e)
+                    manager.addDownload(request)
+                    manager.resumeDownloads()
+                }
             }
+        watchProgress()
     }
 
     fun remove(context: Context, songId: String) {
@@ -149,6 +174,52 @@ object Downloads {
     }
 
     fun isDownloaded(songId: String) = _items.value[songId]?.state == State.COMPLETED
+
+    // Progress
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var watching = false
+
+    /**
+     * Download progress isn't reported as events, only state changes are: while something is
+     * downloading, read it again every second so the progress rings move.
+     */
+    private fun watchProgress() {
+        if (watching) {
+            return
+        }
+        watching = true
+        mainHandler.postDelayed(progressTick, PROGRESS_INTERVAL_MS)
+    }
+
+    private val progressTick = object : Runnable {
+        override fun run() {
+            refresh()
+            val active = manager.currentDownloads.isNotEmpty()
+            if (active) {
+                mainHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
+            } else {
+                watching = false
+            }
+        }
+    }
+
+    private fun showFailure(download: Download, exception: Exception?) {
+        val title = runCatching {
+            json.decodeFromString(Song.serializer(), String(download.request.data)).title
+        }.getOrNull() ?: download.request.id
+        val reason = generateSequence(exception as Throwable?) { it.cause }
+            .mapNotNull { it.message?.takeIf { message -> message.isNotBlank() } }
+            .lastOrNull()
+            ?: appContext.getString(R.string.unknown_error)
+
+        Toast.makeText(
+            appContext,
+            appContext.getString(R.string.download_failed_reason, title, reason),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
 
     private fun refresh() {
         val downloads = mutableListOf<Download>()
@@ -178,7 +249,8 @@ object Downloads {
                     else -> State.QUEUED
                 }
 
-                song.id to Item(song, state, download.percentDownloaded.coerceAtLeast(0f))
+                val percent = download.percentDownloaded.takeIf { it >= 0f && it.isFinite() }
+                song.id to Item(song, state, percent)
             }
             .toMap()
     }

@@ -250,9 +250,12 @@ fun DownloadsScreen() {
     val downloads by Downloads.items.collectAsStateWithLifecycle()
     val title = stringResource(R.string.downloads)
 
+    // Downloading (and failed) ones on top, with their progress, then the downloaded ones
     val completed = downloads.values.filter { it.state == Downloads.State.COMPLETED }
         .map { it.song }
-    val pending = downloads.values.count { it.state != Downloads.State.COMPLETED }
+    val notDone = downloads.values.filter { it.state != Downloads.State.COMPLETED }
+        .map { it.song }
+    val pending = notDone.size
 
     SongCollection(
         title = title,
@@ -261,7 +264,7 @@ fun DownloadsScreen() {
         },
         artworkUrl = completed.firstOrNull()?.thumbnailUrl,
         placeholder = Icons.Rounded.DownloadDone,
-        songs = completed,
+        songs = notDone + completed,
         source = title,
         emptyMessage = stringResource(R.string.downloads_empty),
         downloadable = false,
