@@ -1,0 +1,174 @@
+package com.android.ritim.data
+
+import android.util.Log
+import com.android.ritim.data.model.RadioStation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Live radio stations from Radio Browser (radio-browser.info), a free and open directory.
+ */
+class RadioRepository {
+    @Serializable
+    private data class StationDto(
+        @SerialName("stationuuid") val uuid: String = "",
+        val name: String = "",
+        val url: String = "",
+        @SerialName("url_resolved") val urlResolved: String = "",
+        val favicon: String = "",
+        val tags: String = "",
+        val countrycode: String = "",
+        val codec: String = "",
+        val bitrate: Int = 0,
+        @SerialName("lastcheckok") val lastCheckOk: Int = 1,
+    )
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val listSerializer = ListSerializer(StationDto.serializer())
+
+    /**
+     * Stations seen in lists, so the player can find the one playing (to favorite it).
+     */
+    private val knownStations = ConcurrentHashMap<String, RadioStation>()
+
+    fun knownStation(id: String): RadioStation? = knownStations[id]
+
+    /**
+     * The server that answered last, tried first next time.
+     */
+    @Volatile
+    private var preferredServer = SERVERS.first()
+
+    /**
+     * The most listened stations of a country.
+     */
+    suspend fun popular(countryCode: String): Result<List<RadioStation>, Error> =
+        stations("search") {
+            addQueryParameter("countrycode", countryCode)
+            addQueryParameter("order", "clickcount")
+            addQueryParameter("reverse", "true")
+            addQueryParameter("limit", POPULAR_LIMIT.toString())
+        }
+
+    suspend fun search(query: String): Result<List<RadioStation>, Error> =
+        stations("search") {
+            addQueryParameter("name", query)
+            addQueryParameter("order", "clickcount")
+            addQueryParameter("reverse", "true")
+            addQueryParameter("limit", SEARCH_LIMIT.toString())
+        }
+
+    /**
+     * Tell Radio Browser a station was played: that's what its popularity is made of.
+     */
+    suspend fun reportClick(stationId: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "$preferredServer/json/url/$stationId".toHttpUrl()
+                okHttpClient.newCall(request(url)).execute().close()
+            }
+        }
+    }
+
+    private suspend fun stations(
+        endpoint: String,
+        query: HttpUrl.Builder.() -> Unit,
+    ): Result<List<RadioStation>, Error> = withContext(Dispatchers.IO) {
+        val servers = listOf(preferredServer) + SERVERS.filter { it != preferredServer }
+        var lastError = Error.IO
+
+        for (server in servers) {
+            val url = "$server/json/stations/$endpoint".toHttpUrl().newBuilder()
+                .addQueryParameter("hidebroken", "true")
+                .apply(query)
+                .build()
+
+            try {
+                okHttpClient.newCall(request(url)).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        Log.w(LOG_TAG, "$server returned HTTP ${response.code}")
+                        lastError = Error.INVALID_RESPONSE
+                        return@use
+                    }
+
+                    val body = response.body?.string() ?: throw IOException("Empty response")
+                    val stations = json.decodeFromString(listSerializer, body)
+                        .mapNotNull { it.toStation() }
+                        .distinctBy { it.url }
+
+                    preferredServer = server
+                    stations.forEach { knownStations[it.id] = it }
+                    return@withContext Result.Success(stations)
+                }
+            } catch (e: IOException) {
+                Log.w(LOG_TAG, "$server failed", e)
+                lastError = Error.IO
+            } catch (e: SerializationException) {
+                Log.w(LOG_TAG, "Invalid response from $server", e)
+                lastError = Error.DESERIALIZATION
+            } catch (e: IllegalArgumentException) {
+                Log.w(LOG_TAG, "Invalid response from $server", e)
+                lastError = Error.DESERIALIZATION
+            }
+        }
+
+        Result.Failure(lastError)
+    }
+
+    private fun request(url: HttpUrl) = Request.Builder()
+        .url(url)
+        .header("User-Agent", USER_AGENT)
+        .build()
+
+    private fun StationDto.toStation(): RadioStation? {
+        val streamUrl = urlResolved.ifBlank { url }.trim()
+        if (uuid.isBlank() || name.isBlank() || streamUrl.isBlank() || lastCheckOk == 0) {
+            return null
+        }
+
+        return RadioStation(
+            id = uuid,
+            name = name.trim(),
+            url = streamUrl,
+            favicon = favicon.trim().takeIf { it.startsWith("http") },
+            tags = tags.takeIf { it.isNotBlank() },
+            country = countrycode.takeIf { it.isNotBlank() },
+            codec = codec.takeIf { it.isNotBlank() },
+            bitrate = bitrate.takeIf { it > 0 },
+        )
+    }
+
+    companion object {
+        private const val LOG_TAG = "RadioRepository"
+
+        private const val USER_AGENT = "Ritim/1.0"
+
+        private val SERVERS = listOf(
+            "https://de1.api.radio-browser.info",
+            "https://de2.api.radio-browser.info",
+            "https://fi1.api.radio-browser.info",
+            "https://all.api.radio-browser.info",
+        )
+
+        private const val POPULAR_LIMIT = 100
+        private const val SEARCH_LIMIT = 60
+    }
+}

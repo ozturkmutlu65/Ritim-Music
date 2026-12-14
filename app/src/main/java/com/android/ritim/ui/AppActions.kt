@@ -28,6 +28,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val LIKED = "liked"
     const val HISTORY = "history"
+    const val DOWNLOADS = "downloads"
+    const val RADIO = "radio"
     const val ALBUM = "album/{id}"
     const val ARTIST = "artist/{id}"
     const val PLAYLIST = "playlist/{id}"

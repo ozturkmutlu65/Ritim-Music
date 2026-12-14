@@ -21,12 +21,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.model.Song
+import com.android.ritim.playback.Downloads
 import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.MessageBox
@@ -73,12 +81,15 @@ fun SongCollection(
     modifier: Modifier = Modifier,
     artworkShape: Shape = RoundedCornerShape(8.dp),
     numbered: Boolean = false,
+    downloadable: Boolean = true,
     userPlaylistId: String? = null,
     actions: @Composable () -> Unit = {},
     extraContent: LazyListScope.() -> Unit = {},
 ) {
     val appActions = LocalAppActions.current
     val playerState by Ritim.player.state.collectAsStateWithLifecycle()
+    val downloads by Downloads.items.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val currentId = playerState.currentSong?.id
 
     val headerColor = rememberArtworkColor(
@@ -146,6 +157,40 @@ fun SongCollection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
+                    if (songs.isNotEmpty() && downloadable) {
+                        val songDownloads = songs.mapNotNull { downloads[it.id] }
+                        val allDone = songDownloads.size == songs.size &&
+                                songDownloads.all { it.state == Downloads.State.COMPLETED }
+                        val inProgress = songDownloads.any {
+                            it.state == Downloads.State.QUEUED ||
+                                    it.state == Downloads.State.DOWNLOADING
+                        }
+                        IconButton(
+                            onClick = {
+                                when {
+                                    allDone -> appActions.toast(R.string.all_downloaded)
+                                    inProgress -> appActions.toast(R.string.downloading)
+                                    else -> {
+                                        Downloads.download(context, songs)
+                                        appActions.toast(R.string.download_started)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    allDone -> Icons.Rounded.DownloadDone
+                                    inProgress -> Icons.Rounded.Downloading
+                                    else -> Icons.Rounded.Download
+                                },
+                                contentDescription = stringResource(R.string.download_all),
+                                tint = when (allDone) {
+                                    true -> MaterialTheme.colorScheme.primary
+                                    false -> LocalContentColor.current
+                                },
+                            )
+                        }
+                    }
                     if (songs.isNotEmpty()) {
                         IconButton(
                             onClick = { Ritim.player.play(songs, source = source, shuffle = true) },
@@ -191,6 +236,9 @@ fun SongCollection(
                     isCurrent = song.id == currentId,
                     number = if (numbered) index + 1 else null,
                     showArtwork = !numbered,
+                    trailing = downloads[song.id]?.let { download ->
+                        @Composable { DownloadBadge(download) }
+                    },
                 )
             }
 
@@ -214,5 +262,33 @@ fun SongCollection(
             }
             Row { actions() }
         }
+    }
+}
+
+/**
+ * Small download state icon next to a song.
+ */
+@Composable
+fun DownloadBadge(download: Downloads.Item) {
+    when (download.state) {
+        Downloads.State.COMPLETED -> Icon(
+            imageVector = Icons.Rounded.DownloadDone,
+            contentDescription = stringResource(R.string.downloaded),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+
+        Downloads.State.QUEUED, Downloads.State.DOWNLOADING -> CircularProgressIndicator(
+            progress = { download.percent / 100f },
+            modifier = Modifier.size(16.dp),
+            strokeWidth = 2.dp,
+        )
+
+        Downloads.State.FAILED -> Icon(
+            imageVector = Icons.Rounded.ErrorOutline,
+            contentDescription = stringResource(R.string.download_failed),
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

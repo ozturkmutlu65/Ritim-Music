@@ -8,7 +8,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.android.ritim.data.model.RadioStation
 import com.android.ritim.data.model.Song
+import com.android.ritim.data.model.isRadio
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -46,7 +48,11 @@ class PlayerConnection(private val context: Context) {
         val hasPrevious: Boolean = false,
         /** Where the queue was started from: "Liked songs", an album title... */
         val source: String? = null,
-    )
+    ) {
+        /** A live radio station is playing: no seeking, no duration */
+        val isLive: Boolean
+            get() = currentSong?.isRadio == true
+    }
 
     private val scope = MainScope()
 
@@ -136,6 +142,35 @@ class PlayerConnection(private val context: Context) {
         withController { controller ->
             controller.shuffleModeEnabled = shuffle
             controller.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+            controller.setPlaylistMetadata(
+                MediaMetadata.Builder().setTitle(source).build()
+            )
+            controller.prepare()
+            controller.play()
+        }
+    }
+
+    /**
+     * Play live radio stations. The others of the list are queued so next and previous switch
+     * between them.
+     */
+    fun playStations(
+        stations: List<RadioStation>,
+        index: Int = 0,
+        source: String? = null,
+    ) {
+        if (stations.isEmpty()) {
+            return
+        }
+
+        withController { controller ->
+            controller.shuffleModeEnabled = false
+            controller.repeatMode = Player.REPEAT_MODE_OFF
+            controller.setMediaItems(
+                stations.map { it.toMediaItem() },
+                index.coerceIn(stations.indices),
+                C.TIME_UNSET,
+            )
             controller.setPlaylistMetadata(
                 MediaMetadata.Builder().setTitle(source).build()
             )

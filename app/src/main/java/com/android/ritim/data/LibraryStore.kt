@@ -2,6 +2,8 @@ package com.android.ritim.data
 
 import android.content.Context
 import android.util.Log
+import com.android.ritim.data.model.RADIO_ID_PREFIX
+import com.android.ritim.data.model.RadioStation
 import com.android.ritim.data.model.Song
 import com.android.ritim.data.model.UserPlaylist
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,7 @@ class LibraryStore(context: Context) {
         val liked: List<Song> = listOf(),
         val history: List<Song> = listOf(),
         val playlists: List<UserPlaylist> = listOf(),
+        val stations: List<RadioStation> = listOf(),
     )
 
     private val file = File(context.filesDir, FILE_NAME)
@@ -64,9 +67,23 @@ class LibraryStore(context: Context) {
         }
     }
 
+    // Radio stations
+
+    fun isFavoriteStation(stationId: String) = _library.value.stations.any { it.id == stationId }
+
+    fun toggleFavoriteStation(station: RadioStation) = update { library ->
+        when (library.stations.any { it.id == station.id }) {
+            true -> library.copy(stations = library.stations.filter { it.id != station.id })
+            false -> library.copy(stations = listOf(station) + library.stations)
+        }
+    }
+
     // History
 
     fun recordPlayed(song: Song) = update { library ->
+        if (song.id.startsWith(RADIO_ID_PREFIX)) {
+            return@update library
+        }
         if (library.history.firstOrNull()?.id == song.id) {
             library
         } else {

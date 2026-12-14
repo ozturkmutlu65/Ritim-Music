@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -38,6 +40,7 @@ import com.android.ritim.Ritim
 import com.android.ritim.data.Error
 import com.android.ritim.data.Result
 import com.android.ritim.data.model.Song
+import com.android.ritim.playback.Downloads
 import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.components.LoadingBox
 import com.android.ritim.ui.components.MessageBox
@@ -239,6 +242,29 @@ fun LikedScreen() {
         songs = library.liked,
         source = title,
         emptyMessage = stringResource(R.string.liked_empty),
+    )
+}
+
+@Composable
+fun DownloadsScreen() {
+    val downloads by Downloads.items.collectAsStateWithLifecycle()
+    val title = stringResource(R.string.downloads)
+
+    val completed = downloads.values.filter { it.state == Downloads.State.COMPLETED }
+        .map { it.song }
+    val pending = downloads.values.count { it.state != Downloads.State.COMPLETED }
+
+    SongCollection(
+        title = title,
+        subtitle = pending.takeIf { it > 0 }?.let {
+            pluralStringResource(R.plurals.downloads_pending, it, it)
+        },
+        artworkUrl = completed.firstOrNull()?.thumbnailUrl,
+        placeholder = Icons.Rounded.DownloadDone,
+        songs = completed,
+        source = title,
+        emptyMessage = stringResource(R.string.downloads_empty),
+        downloadable = false,
     )
 }
 

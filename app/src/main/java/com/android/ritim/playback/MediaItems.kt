@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.android.ritim.data.model.RADIO_ID_PREFIX
+import com.android.ritim.data.model.RadioStation
 import com.android.ritim.data.model.Song
 import com.android.ritim.data.youtube.StreamResolver
 
@@ -66,9 +68,34 @@ val MediaItem.isAutoplay: Boolean
     get() = mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY, false) == true
 
 /**
+ * A Media3 item for a live radio station. Its stream URL also goes in the request metadata,
+ * which, unlike the playback URI, survives the trip from the controller to the service.
+ */
+fun RadioStation.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(RADIO_ID_PREFIX + id)
+    .setUri(url.toUri())
+    .setRequestMetadata(
+        MediaItem.RequestMetadata.Builder()
+            .setMediaUri(url.toUri())
+            .build()
+    )
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(name)
+            .setArtist(details.ifEmpty { null })
+            .setArtworkUri(favicon?.toUri())
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .build()
+    )
+    .build()
+
+/**
  * Items coming from a controller lose their playback URI on the way: put it back.
  */
-fun MediaItem.withPlaybackUri(): MediaItem = when (localConfiguration?.uri) {
-    null -> buildUpon().setUri(StreamResolver.uriOf(mediaId)).build()
-    else -> this
+fun MediaItem.withPlaybackUri(): MediaItem = when {
+    localConfiguration?.uri != null -> this
+    requestMetadata.mediaUri != null -> buildUpon().setUri(requestMetadata.mediaUri).build()
+    else -> buildUpon().setUri(StreamResolver.uriOf(mediaId)).build()
 }

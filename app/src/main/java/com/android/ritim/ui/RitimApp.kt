@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,7 @@ import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.ui.components.SongMenuHost
 import com.android.ritim.ui.detail.AlbumScreen
+import com.android.ritim.ui.detail.DownloadsScreen
 import com.android.ritim.ui.detail.ArtistScreen
 import com.android.ritim.ui.detail.HistoryScreen
 import com.android.ritim.ui.detail.LikedScreen
@@ -58,6 +61,7 @@ import com.android.ritim.ui.home.HomeScreen
 import com.android.ritim.ui.library.LibraryScreen
 import com.android.ritim.ui.player.MiniPlayer
 import com.android.ritim.ui.player.NowPlayingScreen
+import com.android.ritim.ui.radio.RadioScreen
 import com.android.ritim.ui.search.SearchScreen
 import com.android.ritim.ui.settings.SettingsScreen
 
@@ -71,6 +75,7 @@ private data class Tab(
 private val TABS = listOf(
     Tab(Routes.HOME, R.string.tab_home, Icons.Outlined.Home, Icons.Rounded.Home),
     Tab(Routes.SEARCH, R.string.tab_search, Icons.Outlined.Search, Icons.Rounded.Search),
+    Tab(Routes.RADIO, R.string.tab_radio, Icons.Outlined.Radio, Icons.Rounded.Radio),
     Tab(
         Routes.LIBRARY,
         R.string.tab_library,
@@ -144,6 +149,8 @@ fun RitimApp(openPlayerRequest: Int) {
                     composable(Routes.SETTINGS) { SettingsScreen() }
                     composable(Routes.LIKED) { LikedScreen() }
                     composable(Routes.HISTORY) { HistoryScreen() }
+                    composable(Routes.DOWNLOADS) { DownloadsScreen() }
+                    composable(Routes.RADIO) { RadioScreen() }
                     composable(
                         Routes.ALBUM,
                         arguments = listOf(navArgument("id") { type = NavType.StringType }),

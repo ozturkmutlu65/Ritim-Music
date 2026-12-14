@@ -30,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -362,6 +363,8 @@ fun MessageBox(
     icon: ImageVector = Icons.Rounded.CloudOff,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -387,6 +390,12 @@ fun MessageBox(
             Spacer(Modifier.height(16.dp))
             Button(onClick = onAction) {
                 Text(actionLabel)
+            }
+        }
+        if (secondaryLabel != null && onSecondary != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSecondary) {
+                Text(secondaryLabel)
             }
         }
     }

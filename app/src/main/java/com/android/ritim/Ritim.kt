@@ -3,8 +3,10 @@ package com.android.ritim
 import android.app.Application
 import com.android.ritim.data.LibraryStore
 import com.android.ritim.data.MusicRepository
+import com.android.ritim.data.RadioRepository
 import com.android.ritim.data.Settings
 import com.android.ritim.data.youtube.YouTube
+import com.android.ritim.playback.Downloads
 import com.android.ritim.playback.PlayerConnection
 
 /**
@@ -26,6 +28,8 @@ object Ritim {
         private set
     lateinit var player: PlayerConnection
         private set
+    lateinit var radio: RadioRepository
+        private set
 
     private var initialized = false
 
@@ -39,6 +43,8 @@ object Ritim {
         library = LibraryStore(application)
         repository = MusicRepository(application, settings, library)
         player = PlayerConnection(application)
+        radio = RadioRepository()
+        Downloads.init(application)
 
         // Set up the YouTube Music client (and NewPipe) right away
         settings.current.let { YouTube.client(it.language, it.region) }

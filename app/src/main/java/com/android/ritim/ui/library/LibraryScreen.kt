@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Icon
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.ritim.R
 import com.android.ritim.Ritim
+import com.android.ritim.playback.Downloads
 import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.Artwork
@@ -52,6 +54,7 @@ import com.android.ritim.ui.components.NameDialog
 @Composable
 fun LibraryScreen() {
     val library by Ritim.library.library.collectAsStateWithLifecycle()
+    val downloads by Downloads.items.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current
     var creating by remember { mutableStateOf(false) }
 
@@ -90,6 +93,20 @@ fun LibraryScreen() {
                     GradientTile(
                         icon = Icons.Rounded.Favorite,
                         colors = listOf(Color(0xFF4A2FBD), Color(0xFF8E7CF0)),
+                    )
+                }
+            }
+
+            item(key = "downloads") {
+                val downloaded = downloads.values.count { it.state == Downloads.State.COMPLETED }
+                LibraryRow(
+                    title = stringResource(R.string.downloads),
+                    subtitle = pluralStringResource(R.plurals.song_count, downloaded, downloaded),
+                    onClick = { actions.navigate(Routes.DOWNLOADS) },
+                ) {
+                    GradientTile(
+                        icon = Icons.Rounded.DownloadDone,
+                        colors = listOf(Color(0xFFB4441E), Color(0xFFFF8A65)),
                     )
                 }
             }

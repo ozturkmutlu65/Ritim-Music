@@ -162,6 +162,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 message = stringResource(R.string.home_error),
                 actionLabel = stringResource(R.string.retry),
                 onAction = { viewModel.retry() },
+                secondaryLabel = stringResource(R.string.open_downloads),
+                onSecondary = { actions.navigate(Routes.DOWNLOADS) },
             )
 
             is HomeViewModel.UiState.Content -> PullToRefreshBox(

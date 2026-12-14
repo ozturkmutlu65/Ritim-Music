@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,6 +99,8 @@ fun NowPlayingScreen(
 
     val library by Ritim.library.library.collectAsStateWithLifecycle()
     val isLiked = song != null && library.liked.any { it.id == song.id }
+    val station = song?.let { stationOf(it) }
+    val isFavoriteStation = station != null && library.stations.any { it.id == station.id }
 
     val position by remember { Ritim.player.position(250L) }
         .collectAsStateWithLifecycle(initialValue = 0L)
@@ -182,12 +187,12 @@ fun NowPlayingScreen(
                 }
                 IconButton(
                     onClick = { song?.let { actions.showSongMenu(it) } },
-                    enabled = song != null,
+                    enabled = song != null && !state.isLive,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.more_options),
-                        tint = Color.White,
+                        tint = if (state.isLive) Color.Transparent else Color.White,
                     )
                 }
             }
@@ -275,49 +280,75 @@ fun NowPlayingScreen(
                         },
                     )
                 }
-                IconButton(
-                    onClick = { song?.let { Ritim.library.toggleLike(it) } },
-                    enabled = song != null,
-                ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like),
-                        tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
+                when {
+                    state.isLive -> if (station != null) {
+                        IconButton(onClick = { Ritim.library.toggleFavoriteStation(station) }) {
+                            Icon(
+                                imageVector = when (isFavoriteStation) {
+                                    true -> Icons.Rounded.Star
+                                    false -> Icons.Rounded.StarBorder
+                                },
+                                contentDescription = stringResource(
+                                    if (isFavoriteStation) R.string.radio_unfavorite
+                                    else R.string.radio_favorite
+                                ),
+                                tint = when (isFavoriteStation) {
+                                    true -> MaterialTheme.colorScheme.primary
+                                    false -> Color.White
+                                },
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+
+                    else -> IconButton(
+                        onClick = { song?.let { Ritim.library.toggleLike(it) } },
+                        enabled = song != null,
+                    ) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like),
+                            tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            // Seek bar and times
-            val duration = state.durationMs
-            val fraction = when (duration > 0) {
-                true -> position.toFloat() / duration
-                false -> 0f
-            }
-            SeekBar(
-                fraction = fraction,
-                onSeeking = { seekingFraction = it },
-                onSeek = { value ->
-                    if (duration > 0) {
-                        Ritim.player.seekTo((value * duration).toLong())
-                    }
-                },
-            )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                val shownPosition = seekingFraction?.let { (it * duration).toLong() } ?: position
-                Text(
-                    text = formatDuration(shownPosition.coerceAtMost(duration.coerceAtLeast(0L))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
+            // Seek bar and times, or a "live" mark for radio
+            if (state.isLive) {
+                LiveBadge()
+            } else {
+                val duration = state.durationMs
+                val fraction = when (duration > 0) {
+                    true -> position.toFloat() / duration
+                    false -> 0f
+                }
+                SeekBar(
+                    fraction = fraction,
+                    onSeeking = { seekingFraction = it },
+                    onSeek = { value ->
+                        if (duration > 0) {
+                            Ritim.player.seekTo((value * duration).toLong())
+                        }
+                    },
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (duration > 0) formatDuration(duration) else "--:--",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    val shownPosition = seekingFraction?.let { (it * duration).toLong() } ?: position
+                    Text(
+                        text = formatDuration(shownPosition.coerceAtMost(duration.coerceAtLeast(0L))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = if (duration > 0) formatDuration(duration) else "--:--",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -327,13 +358,17 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ToggleButton(
-                    icon = Icons.Rounded.Shuffle,
-                    active = state.shuffle,
-                    contentDescription = stringResource(R.string.shuffle),
-                    onClick = { Ritim.player.toggleShuffle() },
-                    modifier = Modifier.weight(1f),
-                )
+                if (state.isLive) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+    ToggleButton(
+                        icon = Icons.Rounded.Shuffle,
+                        active = state.shuffle,
+                        contentDescription = stringResource(R.string.shuffle),
+                        onClick = { Ritim.player.toggleShuffle() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     IconButton(
                         onClick = { Ritim.player.previous() },
@@ -388,16 +423,20 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                ToggleButton(
-                    icon = when (state.repeatMode) {
-                        Player.REPEAT_MODE_ONE -> Icons.Rounded.RepeatOne
-                        else -> Icons.Rounded.Repeat
-                    },
-                    active = state.repeatMode != Player.REPEAT_MODE_OFF,
-                    contentDescription = stringResource(R.string.repeat),
-                    onClick = { Ritim.player.cycleRepeatMode() },
-                    modifier = Modifier.weight(1f),
-                )
+                if (state.isLive) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+    ToggleButton(
+                        icon = when (state.repeatMode) {
+                            Player.REPEAT_MODE_ONE -> Icons.Rounded.RepeatOne
+                            else -> Icons.Rounded.Repeat
+                        },
+                        active = state.repeatMode != Player.REPEAT_MODE_OFF,
+                        contentDescription = stringResource(R.string.repeat),
+                        onClick = { Ritim.player.cycleRepeatMode() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -422,6 +461,38 @@ fun NowPlayingScreen(
 
     if (showQueue) {
         QueueSheet(state = state, onDismiss = { showQueue = false })
+    }
+}
+
+/**
+ * Shown instead of the seek bar for live radio.
+ */
+@Composable
+private fun LiveBadge() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFFE53935))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.live).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.live_radio),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.75f),
+        )
     }
 }
 

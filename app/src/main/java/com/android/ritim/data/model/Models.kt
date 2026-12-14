@@ -95,3 +95,37 @@ data class UserPlaylist(
     val songs: List<Song> = listOf(),
     val createdAtMs: Long = 0L,
 )
+
+/**
+ * A live internet radio station, from Radio Browser.
+ */
+@Serializable
+data class RadioStation(
+    val id: String,
+    val name: String,
+    val url: String,
+    val favicon: String? = null,
+    val tags: String? = null,
+    val country: String? = null,
+    val codec: String? = null,
+    val bitrate: Int? = null,
+) {
+    /** Second line in lists: "pop, turkish • MP3 128 kbps" */
+    val details: String
+        get() = listOfNotNull(
+            tags?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(3)
+                ?.joinToString(", ")?.takeIf { it.isNotEmpty() },
+            listOfNotNull(
+                codec?.takeIf { it.isNotBlank() && it != "UNKNOWN" },
+                bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
+            ).joinToString(" ").takeIf { it.isNotEmpty() },
+        ).joinToString(" • ")
+}
+
+/**
+ * Prefix of the media IDs of radio stations in the player, so they're told apart from songs.
+ */
+const val RADIO_ID_PREFIX = "radio:"
+
+val Song.isRadio: Boolean
+    get() = id.startsWith(RADIO_ID_PREFIX)

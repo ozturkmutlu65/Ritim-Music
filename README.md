@@ -1,6 +1,6 @@
 # Ritim
 
-YouTube Music üzerinden çalışan, Spotify tarzı arayüze sahip, hesap gerektirmeyen online müzik uygulaması. Jetpack Compose, Material 3 (Material You) ve Media3 ile yazıldı.
+YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, hesap gerektirmeyen online müzik uygulaması. Jetpack Compose, Material 3 (Material You) ve Media3 ile yazıldı.
 
 - **Paket:** `com.android.ritim`
 - **En düşük Android sürümü:** 11 (API 30)
@@ -33,6 +33,13 @@ YouTube Music üzerinden çalışan, Spotify tarzı arayüze sahip, hesap gerekt
   - Beğenilen şarkılar
   - Dinleme geçmişi
   - Cihazda tutulan çalma listeleri
+- **Çevrimdışı dinleme:**
+  - Şarkıyı menüden, albüm ya da listeyi indirme düğmesinden indir
+  - Kitaplık > İndirilenler ekranından internetsiz dinle
+- **Radyo:**
+  - Bölgendeki popüler canlı radyo istasyonları ve istasyon arama
+  - Favori istasyonlar
+  - Radio Browser üzerinden
 - **Arka planda çalma:** Bildirim ve kilit ekranı kontrolleriyle.
 - **Bozuk akışlar:** Süresi dolan akış adresi (403) bir kez yeniden alınır, çalınamayan şarkı atlanır.
 - **Ayarlar:**

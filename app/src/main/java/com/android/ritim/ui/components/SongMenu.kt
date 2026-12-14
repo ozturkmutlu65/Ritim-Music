@@ -21,6 +21,9 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
@@ -46,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.model.Song
+import com.android.ritim.playback.Downloads
 import com.android.ritim.ui.AppActions
 
 /**
@@ -67,6 +72,8 @@ fun SongMenuHost(actions: AppActions) {
     if (song != null) {
         val library by Ritim.library.library.collectAsStateWithLifecycle()
         val isLiked = library.liked.any { it.id == song.id }
+        val downloads by Downloads.items.collectAsStateWithLifecycle()
+        val context = LocalContext.current
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val playlistId = actions.menuPlaylistId
 
@@ -140,6 +147,25 @@ fun SongMenuHost(actions: AppActions) {
                     Icons.AutoMirrored.Rounded.PlaylistAdd,
                     stringResource(R.string.add_to_playlist),
                 ) { close { actions.addToPlaylistSong = song } }
+                val download = downloads[song.id]
+                when (download?.state) {
+                    Downloads.State.COMPLETED -> MenuItem(
+                        Icons.Rounded.DownloadDone,
+                        stringResource(R.string.remove_download),
+                    ) { close { Downloads.remove(context, song.id) } }
+
+                    Downloads.State.QUEUED, Downloads.State.DOWNLOADING -> MenuItem(
+                        Icons.Rounded.Downloading,
+                        stringResource(R.string.cancel_download),
+                    ) { close { Downloads.remove(context, song.id) } }
+
+                    else -> MenuItem(Icons.Rounded.Download, stringResource(R.string.download)) {
+                        close {
+                            Downloads.download(context, listOf(song))
+                            actions.toast(R.string.download_started)
+                        }
+                    }
+                }
                 if (playlistId != null) {
                     MenuItem(
                         Icons.Rounded.RemoveCircleOutline,

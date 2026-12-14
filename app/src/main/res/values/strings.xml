@@ -5,6 +5,7 @@
     <!-- Tabs -->
     <string name="tab_home">Ana sayfa</string>
     <string name="tab_search">Ara</string>
+    <string name="tab_radio">Radyo</string>
     <string name="tab_library">Kitaplık</string>
 
     <!-- Home -->
@@ -122,7 +123,37 @@
     <string name="settings_pure_black_summary">Koyu temada arka plan simsiyah olur</string>
     <string name="settings_data">Veriler</string>
     <string name="settings_about">Hakkında</string>
-    <string name="about_summary">Sürüm %1$s • GPL-3.0 • Müzik YouTube Music üzerinden</string>
+    <string name="about_summary">Sürüm %1$s • GPL-3.0 • Müzik YouTube Music, radyolar Radio Browser üzerinden</string>
+
+    <!-- Downloads -->
+    <string name="downloads">İndirilenler</string>
+    <string name="downloads_empty">İndirdiğin şarkılar burada, internetsiz de dinleyebilirsin. Şarkı menüsünden ya da albüm ve listelerdeki indirme düğmesinden indir.</string>
+    <string name="download">İndir</string>
+    <string name="download_all">Hepsini indir</string>
+    <string name="download_started">İndirme başladı</string>
+    <string name="downloading">İndiriliyor</string>
+    <string name="downloaded">İndirildi</string>
+    <string name="download_failed">İndirilemedi</string>
+    <string name="all_downloaded">Hepsi indirildi</string>
+    <string name="remove_download">İndirmeyi kaldır</string>
+    <string name="cancel_download">İndirmeyi iptal et</string>
+    <string name="open_downloads">İndirilenleri aç</string>
+    <plurals name="downloads_pending">
+        <item quantity="one">%d şarkı indiriliyor</item>
+        <item quantity="other">%d şarkı indiriliyor</item>
+    </plurals>
+
+    <!-- Radio -->
+    <string name="radio">Radyo</string>
+    <string name="radio_search_hint">İstasyon ara</string>
+    <string name="radio_popular">Popüler istasyonlar</string>
+    <string name="radio_favorites">Favori istasyonların</string>
+    <string name="radio_search_results">İstasyon araması</string>
+    <string name="radio_error">İstasyonlar yüklenemedi.</string>
+    <string name="radio_favorite">Favorilere ekle</string>
+    <string name="radio_unfavorite">Favorilerden çıkar</string>
+    <string name="live">Canlı</string>
+    <string name="live_radio">Canlı yayın</string>
 
     <!-- Common -->
     <string name="back">Geri</string>

@@ -19,6 +19,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.ritim.R
 import com.android.ritim.Ritim
+import com.android.ritim.data.model.RADIO_ID_PREFIX
+import com.android.ritim.data.model.RadioStation
+import com.android.ritim.data.model.Song
+import com.android.ritim.data.model.isRadio
 import com.android.ritim.playback.PlayerConnection
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.rememberArtworkColor
@@ -59,6 +65,8 @@ fun MiniPlayer(
     val song = state.currentSong ?: return
     val library by Ritim.library.library.collectAsStateWithLifecycle()
     val isLiked = library.liked.any { it.id == song.id }
+    val station = stationOf(song)
+    val isFavoriteStation = station != null && library.stations.any { it.id == station.id }
     val position by remember(song.id) { Ritim.player.position(1000L) }
         .collectAsStateWithLifecycle(initialValue = 0L)
     val progress = when (state.durationMs > 0) {
@@ -122,12 +130,27 @@ fun MiniPlayer(
                     )
                 }
             }
-            IconButton(onClick = { Ritim.library.toggleLike(song) }) {
-                Icon(
-                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like),
-                    tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White,
-                )
+            when {
+                state.isLive -> if (station != null) {
+                    IconButton(onClick = { Ritim.library.toggleFavoriteStation(station) }) {
+                        Icon(
+                            imageVector = when (isFavoriteStation) {
+                                true -> Icons.Rounded.Star
+                                false -> Icons.Rounded.StarBorder
+                            },
+                            contentDescription = stringResource(R.string.radio_favorite),
+                            tint = if (isFavoriteStation) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
+                }
+
+                else -> IconButton(onClick = { Ritim.library.toggleLike(song) }) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = stringResource(if (isLiked) R.string.unlike else R.string.like),
+                        tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White,
+                    )
+                }
             }
             IconButton(onClick = { Ritim.player.togglePlayPause() }) {
                 Icon(
@@ -149,8 +172,9 @@ fun MiniPlayer(
         }
 
         Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+            // Live radio has no progress: a full bar
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { if (state.isLive) 1f else progress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
@@ -165,3 +189,15 @@ fun MiniPlayer(
 }
 
 private const val SWIPE_THRESHOLD = 120f
+
+/**
+ * The radio station a player item is, when it's one.
+ */
+fun stationOf(song: Song): RadioStation? {
+    if (!song.isRadio) {
+        return null
+    }
+    val id = song.id.removePrefix(RADIO_ID_PREFIX)
+    return Ritim.radio.knownStation(id)
+        ?: Ritim.library.library.value.stations.firstOrNull { it.id == id }
+}

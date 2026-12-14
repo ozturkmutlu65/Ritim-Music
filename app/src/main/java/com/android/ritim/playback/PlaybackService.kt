@@ -13,10 +13,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -24,7 +21,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.android.ritim.R
 import com.android.ritim.Ritim
-import com.android.ritim.data.youtube.StreamResolver
+import com.android.ritim.data.model.RADIO_ID_PREFIX
 import com.android.ritim.data.youtube.YouTube
 import com.android.ritim.ui.MainActivity
 import com.google.common.util.concurrent.Futures
@@ -60,13 +57,8 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
 
-        val dataSourceFactory = ResolvingDataSource.Factory(
-            DefaultDataSource.Factory(
-                this,
-                DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true),
-            ),
-            StreamResolver,
-        )
+        // Downloaded songs from the download cache, the rest streamed ([StreamResolver])
+        val dataSourceFactory = Downloads.playbackDataSourceFactory
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -150,7 +142,9 @@ class PlaybackService : MediaSessionService() {
                 .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                 .firstOrNull()
                 ?.responseCode
-            if (responseCode == 403 && mediaId != null && staleStreamRetryMediaId != mediaId) {
+            if (responseCode == 403 && mediaId != null && !mediaId.startsWith(RADIO_ID_PREFIX) &&
+                staleStreamRetryMediaId != mediaId
+            ) {
                 Log.i(LOG_TAG, "Stream of $mediaId rejected, retrying with a fresh URL")
                 staleStreamRetryMediaId = mediaId
                 YouTube.current?.invalidateStream(mediaId)
@@ -206,7 +200,15 @@ class PlaybackService : MediaSessionService() {
                 autoplayFailedMediaId = null
             }
 
-            mediaItem?.let { Ritim.library.recordPlayed(it.toSong()) }
+            mediaItem?.let { item ->
+                when (item.mediaId.startsWith(RADIO_ID_PREFIX)) {
+                    true -> scope.launch {
+                        Ritim.radio.reportClick(item.mediaId.removePrefix(RADIO_ID_PREFIX))
+                    }
+
+                    false -> Ritim.library.recordPlayed(item.toSong())
+                }
+            }
             maybeAppendSimilarSongs()
         }
 
@@ -230,8 +232,8 @@ class PlaybackService : MediaSessionService() {
 
         val mediaId = player.currentMediaItem?.mediaId ?: return
 
-        // Repeat already keeps the music going
-        if (player.repeatMode != Player.REPEAT_MODE_OFF) {
+        // Repeat already keeps the music going, and radio stations have no similar songs
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || mediaId.startsWith(RADIO_ID_PREFIX)) {
             return
         }
 
