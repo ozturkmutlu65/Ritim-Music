@@ -1,0 +1,328 @@
+package com.android.ritim.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.ritim.R
+import com.android.ritim.Ritim
+import com.android.ritim.data.Settings
+import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.detail.ConfirmDialog
+import java.util.Locale
+
+private val LANGUAGES = listOf(
+    "tr", "en", "de", "fr", "es", "it", "pt", "nl", "ru", "uk", "ar", "fa", "az", "ja", "ko",
+    "zh", "hi", "id", "pl", "sv",
+)
+
+@Composable
+fun SettingsScreen() {
+    val settings by Ritim.settings.values.collectAsStateWithLifecycle()
+    val actions = LocalAppActions.current
+    val context = LocalContext.current
+
+    var pickingRegion by remember { mutableStateOf(false) }
+    var pickingLanguage by remember { mutableStateOf(false) }
+    var pickingTheme by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
+
+    val displayLocale = Locale.getDefault()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { actions.back() }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
+            GroupTitle(stringResource(R.string.settings_content))
+            ClickRow(
+                title = stringResource(R.string.settings_region),
+                summary = Locale("", settings.region).getDisplayCountry(displayLocale)
+                    .ifEmpty { settings.region },
+                onClick = { pickingRegion = true },
+            )
+            ClickRow(
+                title = stringResource(R.string.settings_language),
+                summary = Locale(settings.language).getDisplayLanguage(displayLocale)
+                    .replaceFirstChar { it.titlecase(displayLocale) },
+                onClick = { pickingLanguage = true },
+            )
+
+            GroupTitle(stringResource(R.string.settings_playback))
+            SwitchRow(
+                title = stringResource(R.string.settings_autoplay),
+                summary = stringResource(R.string.settings_autoplay_summary),
+                checked = settings.autoplay,
+                onCheckedChange = { Ritim.settings.setAutoplay(it) },
+            )
+
+            GroupTitle(stringResource(R.string.settings_appearance))
+            ClickRow(
+                title = stringResource(R.string.settings_theme),
+                summary = stringResource(settings.themeMode.label()),
+                onClick = { pickingTheme = true },
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_dynamic_color),
+                    summary = stringResource(R.string.settings_dynamic_color_summary),
+                    checked = settings.dynamicColor,
+                    onCheckedChange = { Ritim.settings.setDynamicColor(it) },
+                )
+            }
+            SwitchRow(
+                title = stringResource(R.string.settings_pure_black),
+                summary = stringResource(R.string.settings_pure_black_summary),
+                checked = settings.pureBlack,
+                onCheckedChange = { Ritim.settings.setPureBlack(it) },
+            )
+
+            GroupTitle(stringResource(R.string.settings_data))
+            ClickRow(
+                title = stringResource(R.string.clear_history),
+                summary = stringResource(R.string.clear_history_summary),
+                onClick = { confirmClearHistory = true },
+            )
+            ClickRow(
+                title = stringResource(R.string.clear_search_history),
+                summary = null,
+                onClick = {
+                    Ritim.settings.clearSearchHistory()
+                    actions.toast(R.string.cleared)
+                },
+            )
+
+            GroupTitle(stringResource(R.string.settings_about))
+            val version = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull().orEmpty()
+            ClickRow(
+                title = stringResource(R.string.app_name),
+                summary = stringResource(R.string.about_summary, version),
+                onClick = {},
+            )
+        }
+    }
+
+    if (pickingRegion) {
+        val regions = remember {
+            Locale.getISOCountries()
+                .map { code -> code to Locale("", code).getDisplayCountry(displayLocale) }
+                .sortedBy { it.second }
+        }
+        ChoiceDialog(
+            title = stringResource(R.string.settings_region),
+            options = regions,
+            selected = settings.region,
+            onSelect = {
+                Ritim.settings.setRegion(it)
+                pickingRegion = false
+            },
+            onDismiss = { pickingRegion = false },
+        )
+    }
+
+    if (pickingLanguage) {
+        val languages = remember {
+            LANGUAGES.map { code ->
+                code to Locale(code).getDisplayLanguage(displayLocale)
+                    .replaceFirstChar { it.titlecase(displayLocale) }
+            }
+        }
+        ChoiceDialog(
+            title = stringResource(R.string.settings_language),
+            options = languages,
+            selected = settings.language,
+            onSelect = {
+                Ritim.settings.setLanguage(it)
+                pickingLanguage = false
+            },
+            onDismiss = { pickingLanguage = false },
+        )
+    }
+
+    if (pickingTheme) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_theme),
+            options = Settings.ThemeMode.entries.map { it.name to stringResource(it.label()) },
+            selected = settings.themeMode.name,
+            onSelect = { name ->
+                Settings.ThemeMode.entries.firstOrNull { it.name == name }
+                    ?.let { Ritim.settings.setThemeMode(it) }
+                pickingTheme = false
+            },
+            onDismiss = { pickingTheme = false },
+        )
+    }
+
+    if (confirmClearHistory) {
+        ConfirmDialog(
+            text = stringResource(R.string.clear_history_confirm),
+            onConfirm = {
+                Ritim.library.clearHistory()
+                confirmClearHistory = false
+                actions.toast(R.string.cleared)
+            },
+            onDismiss = { confirmClearHistory = false },
+        )
+    }
+}
+
+private fun Settings.ThemeMode.label() = when (this) {
+    Settings.ThemeMode.SYSTEM -> R.string.theme_system
+    Settings.ThemeMode.DARK -> R.string.theme_dark
+    Settings.ThemeMode.LIGHT -> R.string.theme_light
+}
+
+@Composable
+private fun GroupTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun ClickRow(title: String, summary: String?, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        summary?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    summary: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            summary?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                items(options, key = { it.first }) { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = label, modifier = Modifier.weight(1f))
+                        if (value.equals(selected, ignoreCase = true)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}

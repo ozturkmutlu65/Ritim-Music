@@ -1,0 +1,218 @@
+package com.android.ritim.ui.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.ritim.R
+import com.android.ritim.Ritim
+import com.android.ritim.data.model.Song
+import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.components.Artwork
+import com.android.ritim.ui.components.MessageBox
+import com.android.ritim.ui.components.SongRow
+import com.android.ritim.ui.components.formatDuration
+import com.android.ritim.ui.components.rememberArtworkColor
+
+/**
+ * A page listing songs under a big header: albums, playlists, liked songs, history.
+ *
+ * @param source Shown in the player when played from here
+ * @param numbered Show track numbers instead of covers (albums)
+ * @param userPlaylistId The user playlist shown, so the song menu can remove songs from it
+ * @param actions Extra buttons in the top bar
+ * @param extraContent More items after the songs (an artist's albums...)
+ */
+@Composable
+fun SongCollection(
+    title: String,
+    subtitle: String?,
+    artworkUrl: String?,
+    placeholder: ImageVector,
+    songs: List<Song>,
+    source: String,
+    emptyMessage: String,
+    modifier: Modifier = Modifier,
+    artworkShape: Shape = RoundedCornerShape(8.dp),
+    numbered: Boolean = false,
+    userPlaylistId: String? = null,
+    actions: @Composable () -> Unit = {},
+    extraContent: LazyListScope.() -> Unit = {},
+) {
+    val appActions = LocalAppActions.current
+    val playerState by Ritim.player.state.collectAsStateWithLifecycle()
+    val currentId = playerState.currentSong?.id
+
+    val headerColor = rememberArtworkColor(
+        url = artworkUrl,
+        fallback = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+    val background = MaterialTheme.colorScheme.background
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            item(key = "header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(headerColor, background)))
+                        .statusBarsPadding()
+                        .padding(top = 56.dp, start = 20.dp, end = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Artwork(
+                        url = artworkUrl,
+                        modifier = Modifier.size(230.dp),
+                        shape = artworkShape,
+                        placeholder = placeholder,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    subtitle?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            item(key = "controls") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val totalMs = songs.sumOf { it.durationMs ?: 0L }
+                    Text(
+                        text = listOfNotNull(
+                            pluralStringResource(R.plurals.song_count, songs.size, songs.size),
+                            totalMs.takeIf { it > 0 }?.let { formatDuration(it) },
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (songs.isNotEmpty()) {
+                        IconButton(
+                            onClick = { Ritim.player.play(songs, source = source, shuffle = true) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = stringResource(R.string.shuffle),
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = { Ritim.player.play(songs, source = source) },
+                            modifier = Modifier.size(56.dp),
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.play),
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (songs.isEmpty()) {
+                item(key = "empty") {
+                    MessageBox(
+                        message = emptyMessage,
+                        modifier = Modifier.height(240.dp),
+                        icon = placeholder,
+                    )
+                }
+            }
+
+            itemsIndexed(songs, key = { index, song -> "$index/${song.id}" }) { index, song ->
+                SongRow(
+                    song = song,
+                    onClick = { appActions.openItem(song, songs, source) },
+                    onMore = { appActions.showSongMenu(song, userPlaylistId) },
+                    isCurrent = song.id == currentId,
+                    number = if (numbered) index + 1 else null,
+                    showArtwork = !numbered,
+                )
+            }
+
+            extraContent()
+        }
+
+        // Top bar over the header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(onClick = { appActions.back() }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+            Row { actions() }
+        }
+    }
+}

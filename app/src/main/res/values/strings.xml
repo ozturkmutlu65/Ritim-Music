@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Ritim</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Ana sayfa</string>
+    <string name="tab_search">Ara</string>
+    <string name="tab_library">Kitaplık</string>
+
+    <!-- Home -->
+    <string name="greeting_morning">Günaydın</string>
+    <string name="greeting_afternoon">İyi günler</string>
+    <string name="greeting_evening">İyi akşamlar</string>
+    <string name="greeting_night">İyi geceler</string>
+    <string name="home_similar_to">%1$s gibi</string>
+    <string name="home_hits">Şu an popüler</string>
+    <string name="home_recently_played">Son çalınanlar</string>
+    <string name="home_error">Ana sayfa yüklenemedi. İnternet bağlantını kontrol et.</string>
+
+    <!-- Search -->
+    <string name="search_hint">Ne dinlemek istiyorsun?</string>
+    <string name="search_empty_hint">Şarkı, sanatçı, albüm ya da çalma listesi ara</string>
+    <string name="search_error">Arama yapılamadı.</string>
+    <string name="search_results_source">“%1$s” araması</string>
+    <string name="recent_searches">Son aramalar</string>
+    <string name="no_results">Sonuç bulunamadı</string>
+    <string name="filter_all">Tümü</string>
+    <string name="filter_songs">Şarkılar</string>
+    <string name="filter_albums">Albümler</string>
+    <string name="filter_artists">Sanatçılar</string>
+    <string name="filter_playlists">Çalma listeleri</string>
+
+    <!-- Item types -->
+    <string name="type_song">Şarkı</string>
+    <string name="type_album">Albüm</string>
+    <string name="type_artist">Sanatçı</string>
+    <string name="type_playlist">Çalma listesi</string>
+
+    <!-- Library -->
+    <string name="library">Kitaplık</string>
+    <string name="liked_songs">Beğenilen şarkılar</string>
+    <string name="liked_empty">Beğendiğin şarkılar burada görünür. Kalbe dokunarak şarkı ekle.</string>
+    <string name="history">Geçmiş</string>
+    <string name="history_empty">Henüz bir şey dinlemedin.</string>
+    <string name="your_playlist">Çalma listen</string>
+    <string name="new_playlist">Yeni çalma listesi</string>
+    <string name="playlist_name">Ad</string>
+    <string name="playlist_empty">Bu liste boş. Şarkıların menüsünden ekleyebilirsin.</string>
+    <string name="playlist_missing">Çalma listesi bulunamadı.</string>
+    <string name="playlist_saved">“%1$s” kitaplığa kaydedildi</string>
+    <string name="save_to_library">Kitaplığa kaydet</string>
+    <string name="rename">Yeniden adlandır</string>
+    <string name="delete_playlist">Listeyi sil</string>
+    <string name="delete_playlist_confirm">“%1$s” silinsin mi?</string>
+    <string name="clear_history">Geçmişi temizle</string>
+    <string name="clear_history_summary">Ana sayfadaki öneriler de sıfırlanır</string>
+    <string name="clear_history_confirm">Dinleme geçmişi silinsin mi?</string>
+    <string name="clear_search_history">Arama geçmişini temizle</string>
+    <string name="cleared">Temizlendi</string>
+
+    <plurals name="song_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+
+    <!-- Pages -->
+    <string name="page_error">Sayfa yüklenemedi.</string>
+    <string name="no_songs">Şarkı yok</string>
+
+    <!-- Song menu -->
+    <string name="like">Beğen</string>
+    <string name="unlike">Beğenmekten vazgeç</string>
+    <string name="added_to_liked">Beğenilenlere eklendi</string>
+    <string name="removed_from_liked">Beğenilenlerden çıkarıldı</string>
+    <string name="play_next">Sıradaki olarak çal</string>
+    <string name="will_play_next">Sıradaki olarak çalacak</string>
+    <string name="add_to_queue">Sıraya ekle</string>
+    <string name="added_to_queue">Sıraya eklendi</string>
+    <string name="add_to_playlist">Çalma listesine ekle</string>
+    <string name="added_to_playlist">“%1$s” listesine eklendi</string>
+    <string name="already_in_playlist">Zaten “%1$s” listesinde</string>
+    <string name="remove_from_playlist">Bu listeden kaldır</string>
+    <string name="start_radio">Radyoyu başlat</string>
+    <string name="radio_of">%1$s radyosu</string>
+    <string name="radio_failed">Benzer şarkılar alınamadı</string>
+    <string name="go_to_artist">Sanatçıya git</string>
+    <string name="go_to_album">Albüme git</string>
+    <string name="share">Paylaş</string>
+
+    <!-- Player -->
+    <string name="now_playing">Şu an çalıyor</string>
+    <string name="play">Çal</string>
+    <string name="play_all">Hepsini çal</string>
+    <string name="pause">Duraklat</string>
+    <string name="next">Sonraki</string>
+    <string name="previous">Önceki</string>
+    <string name="shuffle">Karıştır</string>
+    <string name="repeat">Tekrarla</string>
+    <string name="queue">Sıra</string>
+    <string name="next_in_queue">Sırada</string>
+    <string name="next_from">Sırada: %1$s</string>
+    <string name="autoplay_similar">Otomatik: benzer şarkılar</string>
+    <string name="unknown_title">Bilinmeyen şarkı</string>
+    <string name="playback_error">“%1$s” çalınamadı: %2$s</string>
+
+    <!-- Settings -->
+    <string name="settings">Ayarlar</string>
+    <string name="settings_content">İçerik</string>
+    <string name="settings_region">Bölge</string>
+    <string name="settings_language">Dil</string>
+    <string name="settings_playback">Oynatma</string>
+    <string name="settings_autoplay">Otomatik oynatma</string>
+    <string name="settings_autoplay_summary">Sıra bitince benzer şarkılarla devam et</string>
+    <string name="settings_appearance">Görünüm</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="theme_light">Açık</string>
+    <string name="settings_dynamic_color">Dinamik renk</string>
+    <string name="settings_dynamic_color_summary">Renkleri duvar kâğıdından al (Material You)</string>
+    <string name="settings_pure_black">Tam siyah</string>
+    <string name="settings_pure_black_summary">Koyu temada arka plan simsiyah olur</string>
+    <string name="settings_data">Veriler</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="about_summary">Sürüm %1$s • GPL-3.0 • Müzik YouTube Music üzerinden</string>
+
+    <!-- Common -->
+    <string name="back">Geri</string>
+    <string name="close">Kapat</string>
+    <string name="more_options">Diğer seçenekler</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="cancel">İptal</string>
+    <string name="ok">Tamam</string>
+    <string name="create">Oluştur</string>
+    <string name="save">Kaydet</string>
+    <string name="remove">Kaldır</string>
+    <string name="clear">Temizle</string>
+    <string name="clear_all">Tümünü temizle</string>
+</resources>

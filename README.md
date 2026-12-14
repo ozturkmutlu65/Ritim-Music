@@ -1,0 +1,64 @@
+# Ritim
+
+YouTube Music üzerinden çalışan, Spotify tarzı arayüze sahip, hesap gerektirmeyen online müzik uygulaması. Jetpack Compose, Material 3 (Material You) ve Media3 ile yazıldı.
+
+- **Paket:** `com.android.ritim`
+- **En düşük Android sürümü:** 11 (API 30)
+- **Lisans:** GPL-3.0 (NewPipe Extractor nedeniyle)
+
+## Özellikler
+
+- **Ana sayfa:**
+  - Dinleme geçmişine göre "… gibi" önerileri
+  - Bölgendeki popüler şarkılar
+  - Son çalınanlar
+  - YouTube Music'in ana sayfası, listeleri ve yeni çıkanları
+  - Aşağı çekerek yenileme
+- **Arama:**
+  - Yazarken öneriler
+  - Şarkı, albüm, sanatçı ve çalma listesi filtreleri
+  - Arama geçmişi
+- **Sayfalar:**
+  - Albüm, sanatçı ve çalma listesi sayfaları
+  - Online çalma listesini kitaplığa kaydetme
+- **Şu an çalıyor:**
+  - Kapak renginden gelen arka plan
+  - Kapağı kaydırarak şarkı değiştirme, aşağı kaydırarak kapatma
+  - İnce ilerleme çubuğu
+  - Karıştırma ve tekrarlama durumu nokta ile gösterilir
+- **Sıra:**
+  - Sıradaki olarak çal, sıraya ekle, sıradan kaldır
+  - Sıra bitince benzer şarkılar otomatik eklenir
+- **Kitaplık:**
+  - Beğenilen şarkılar
+  - Dinleme geçmişi
+  - Cihazda tutulan çalma listeleri
+- **Arka planda çalma:** Bildirim ve kilit ekranı kontrolleriyle.
+- **Bozuk akışlar:** Süresi dolan akış adresi (403) bir kez yeniden alınır, çalınamayan şarkı atlanır.
+- **Ayarlar:**
+  - Bölge ve dil
+  - Otomatik oynatma
+  - Tema (sistem, koyu, açık)
+  - Dinamik renk
+  - Tam siyah
+
+## Termux'ta derleme
+
+Ortam Twelve için kurulanla aynı: JDK 21, Android SDK (platform 36, build-tools), `~/.gradle/gradle.properties` içinde `android.aapt2FromMavenOverride`.
+
+```sh
+git clone https://github.com/ozturkmutlu65/Ritim-Music
+cd Ritim-Music
+export JAVA_HOME=$PREFIX/lib/jvm/java-21-openjdk
+echo "sdk.dir=$HOME/android-sdk" > local.properties
+cp ../android_packages_apps_Twelve/keystore.properties .   # imzalama (isteğe bağlı)
+./gradlew assembleRelease
+```
+
+APK şurada oluşur: `app/build/outputs/apk/release/app-release.apk`.
+
+`keystore.properties` içinde `storeFile`, `storePassword`, `keyAlias` ve `keyPassword` bulunur. Bu dosya commit edilmez.
+
+## ROM'a ekleme
+
+APK'yı recovery üzerinden `/product/app/Ritim/Ritim.apk` olarak kopyala. İzinler `0644` olmalı.

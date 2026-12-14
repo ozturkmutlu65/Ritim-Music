@@ -1,0 +1,222 @@
+package com.android.ritim.ui.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.ritim.R
+import com.android.ritim.Ritim
+import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.Routes
+import com.android.ritim.ui.components.Artwork
+import com.android.ritim.ui.components.NameDialog
+
+@Composable
+fun LibraryScreen() {
+    val library by Ritim.library.library.collectAsStateWithLifecycle()
+    val actions = LocalAppActions.current
+    var creating by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.library),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { creating = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.new_playlist),
+                )
+            }
+        }
+
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "liked") {
+                LibraryRow(
+                    title = stringResource(R.string.liked_songs),
+                    subtitle = pluralStringResource(
+                        R.plurals.song_count,
+                        library.liked.size,
+                        library.liked.size,
+                    ),
+                    onClick = { actions.navigate(Routes.LIKED) },
+                ) {
+                    GradientTile(
+                        icon = Icons.Rounded.Favorite,
+                        colors = listOf(Color(0xFF4A2FBD), Color(0xFF8E7CF0)),
+                    )
+                }
+            }
+
+            item(key = "history") {
+                LibraryRow(
+                    title = stringResource(R.string.history),
+                    subtitle = pluralStringResource(
+                        R.plurals.song_count,
+                        library.history.size,
+                        library.history.size,
+                    ),
+                    onClick = { actions.navigate(Routes.HISTORY) },
+                ) {
+                    GradientTile(
+                        icon = Icons.Rounded.History,
+                        colors = listOf(Color(0xFF0F6E5C), Color(0xFF39C3A2)),
+                    )
+                }
+            }
+
+            item(key = "new") {
+                LibraryRow(
+                    title = stringResource(R.string.new_playlist),
+                    subtitle = null,
+                    onClick = { creating = true },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                    }
+                }
+            }
+
+            items(library.playlists, key = { it.id }) { playlist ->
+                LibraryRow(
+                    title = playlist.name,
+                    subtitle = stringResource(R.string.your_playlist) + " • " +
+                            pluralStringResource(
+                                R.plurals.song_count,
+                                playlist.songs.size,
+                                playlist.songs.size,
+                            ),
+                    onClick = { actions.openUserPlaylist(playlist.id) },
+                ) {
+                    Artwork(
+                        url = playlist.songs.firstOrNull()?.thumbnailUrl,
+                        modifier = Modifier.size(64.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
+                    )
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        NameDialog(
+            title = stringResource(R.string.new_playlist),
+            initial = "",
+            confirmLabel = stringResource(R.string.create),
+            onConfirm = { name ->
+                creating = false
+                val id = Ritim.library.createPlaylist(name)
+                actions.openUserPlaylist(id)
+            },
+            onDismiss = { creating = false },
+        )
+    }
+}
+
+@Composable
+private fun LibraryRow(
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            subtitle?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradientTile(icon: ImageVector, colors: List<Color>) {
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Brush.linearGradient(colors)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}

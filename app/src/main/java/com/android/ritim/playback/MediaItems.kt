@@ -1,0 +1,74 @@
+package com.android.ritim.playback
+
+import android.os.Bundle
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import com.android.ritim.data.model.Song
+import com.android.ritim.data.youtube.StreamResolver
+
+private const val EXTRA_ARTIST_ID = "ritim.artist_id"
+private const val EXTRA_ALBUM_ID = "ritim.album_id"
+private const val EXTRA_DURATION_MS = "ritim.duration_ms"
+private const val EXTRA_AUTOPLAY = "ritim.autoplay"
+
+/**
+ * A Media3 item for [this] song. The playback URI is resolved to a real stream when played.
+ *
+ * @param autoplay Whether it was added by autoplay (similar songs) rather than by the user
+ */
+fun Song.toMediaItem(autoplay: Boolean = false): MediaItem = MediaItem.Builder()
+    .setMediaId(id)
+    .setUri(StreamResolver.uriOf(id))
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setArtworkUri(thumbnailUrl?.toUri())
+            .setDurationMs(durationMs)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setExtras(
+                Bundle().apply {
+                    artistId?.let { putString(EXTRA_ARTIST_ID, it) }
+                    albumId?.let { putString(EXTRA_ALBUM_ID, it) }
+                    durationMs?.let { putLong(EXTRA_DURATION_MS, it) }
+                    putBoolean(EXTRA_AUTOPLAY, autoplay)
+                }
+            )
+            .build()
+    )
+    .build()
+
+/**
+ * The song a Media3 item plays.
+ */
+fun MediaItem.toSong(): Song {
+    val metadata = mediaMetadata
+    val extras = metadata.extras
+
+    return Song(
+        id = mediaId,
+        title = metadata.title?.toString().orEmpty(),
+        artist = metadata.artist?.toString(),
+        artistId = extras?.getString(EXTRA_ARTIST_ID),
+        album = metadata.albumTitle?.toString(),
+        albumId = extras?.getString(EXTRA_ALBUM_ID),
+        durationMs = metadata.durationMs
+            ?: extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L },
+        thumbnailUrl = metadata.artworkUri?.toString(),
+    )
+}
+
+val MediaItem.isAutoplay: Boolean
+    get() = mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY, false) == true
+
+/**
+ * Items coming from a controller lose their playback URI on the way: put it back.
+ */
+fun MediaItem.withPlaybackUri(): MediaItem = when (localConfiguration?.uri) {
+    null -> buildUpon().setUri(StreamResolver.uriOf(mediaId)).build()
+    else -> this
+}
