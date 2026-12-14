@@ -174,7 +174,7 @@ class RadioRepository {
 
         return RadioStation(
             id = uuid,
-            name = name.trim(),
+            name = RadioCatalog.displayName(name, countrycode),
             url = streamUrl,
             favicon = favicon.trim().takeIf { it.startsWith("http") },
             tags = tags.takeIf { it.isNotBlank() },

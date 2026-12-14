@@ -140,88 +140,142 @@ object RadioCatalog {
 
     /**
      * The well known national stations among [stations], in the order of [WELL_KNOWN]: one
-     * station each (the most listened, as [stations] come most listened first). Only for Turkey,
-     * elsewhere it's empty and the most listened stations are shown instead.
+     * station each, the most listened ([stations] come most listened first) and preferably the
+     * main stream ("Kral FM" rather than "Kral 45'lik" for Kral). Only for Turkey: elsewhere it's
+     * empty and the most listened stations are shown instead.
      */
     fun wellKnown(stations: List<RadioStation>): List<RadioStation> {
-        val picked = mutableMapOf<String, RadioStation>()
+        val exact = mutableMapOf<Int, RadioStation>()
+        val prefix = mutableMapOf<Int, RadioStation>()
 
         for (station in stations) {
             if (!station.country.equals("TR", ignoreCase = true)) {
                 continue
             }
-            // Compared with and without "FM", "Radyo": "Radyo D" is " d ", "TRT FM" stays
-            val fullName = " ${normalize(station.name)} "
-            val shortName = fullName.replace(GENERIC_WORDS, " ").replace(SPACES, " ")
-            val key = WELL_KNOWN_KEYS.firstOrNull { (_, variants) ->
-                variants.any { fullName.startsWith(it) || shortName.startsWith(it) }
-            }?.first ?: continue
-            picked.putIfAbsent(key, station)
+            val names = nameForms(station.name)
+            WELL_KNOWN.indexOfFirst { known -> known.variants.any { it in names.exact } }
+                .takeIf { it >= 0 }
+                ?.let { exact.putIfAbsent(it, station) }
+            WELL_KNOWN.indexOfFirst { known ->
+                known.variants.any { variant -> names.prefixes.any { it.startsWith(variant) } }
+            }.takeIf { it >= 0 }?.let { prefix.putIfAbsent(it, station) }
         }
 
-        return WELL_KNOWN_KEYS.mapNotNull { (key, _) -> picked[key] }
+        return WELL_KNOWN.indices.mapNotNull { exact[it] ?: prefix[it] }
     }
 
     /**
-     * National stations everyone knows, most listened first. Each name lists the ways stations
-     * are named in Radio Browser, without "FM" and "Radyo"/"Radio".
+     * The name to show for a station: the official name of well known ones ("JOY TÜRK
+     * TURKEY" is "Joy Türk"), all caps names in normal case ("RADYO MAVI" is "Radyo Mavi").
      */
-    private val WELL_KNOWN = listOf(
-        listOf("kral pop"),
-        listOf("kral", "kral turk"),
-        listOf("power turk"),
-        listOf("power pop"),
-        listOf("power"),
-        listOf("super"),
-        listOf("joy turk", "joyturk"),
-        listOf("metro"),
-        listOf("fenomen", "fenomen turk"),
-        listOf("number one turk", "number1 turk", "numberone turk", "no1 turk"),
-        listOf("number one", "number1", "numberone", "no1"),
-        listOf("virgin"),
-        listOf("joy"),
-        listOf("best"),
-        listOf("alem"),
-        listOf("slow turk", "slowturk"),
-        listOf("seymen"),
-        listOf("trt fm"),
-        listOf("trt radyo 1", "trt radio 1", "trt 1"),
-        listOf("trt nagme"),
-        listOf("trt turku"),
-        listOf("trt radyo 3", "trt radio 3", "trt 3"),
-        listOf("trt haber", "radyo haber"),
-        listOf("d", "radyo d"),
-        listOf("7", "radyo 7"),
-        listOf("viva"),
-        listOf("pal nostalji"),
-        listOf("pal"),
-        listOf("show"),
-        listOf("damar"),
-        listOf("45lik", "45 lik"),
-        listOf("ntv"),
-        listOf("cnn turk"),
-        listOf("sputnik"),
-        listOf("spor", "radyospor"),
-        listOf("eksen"),
-        listOf("acik"),
-        listOf("kafa"),
-        listOf("trafik"),
-        listOf("mydonose"),
-        listOf("voyage"),
-        listOf("babylon"),
-        listOf("lounge"),
-        listOf("kuran", "diyanet"),
-        listOf("dost"),
-        listOf("baba"),
+    fun displayName(name: String, countryCode: String?): String {
+        val trimmed = name.trim().replace(SPACES, " ")
+        if (countryCode.equals("TR", ignoreCase = true)) {
+            val names = nameForms(trimmed)
+            WELL_KNOWN.firstOrNull { known -> known.variants.any { it in names.exact } }
+                ?.let { return it.name }
+        }
+
+        val letters = trimmed.filter { it.isLetter() }
+        if (letters.length >= 3 && letters.all { it.isUpperCase() }) {
+            return trimmed.split(' ').joinToString(" ") { word ->
+                when (word in ACRONYMS) {
+                    true -> word
+                    false -> word.lowercase(TURKISH).replaceFirstChar { it.titlecase(TURKISH) }
+                }
+            }
+        }
+
+        return trimmed
+    }
+
+    private class NameForms(
+        /** Normalized forms that must match a variant exactly */
+        val exact: Set<String>,
+        /** Normalized forms a variant may start */
+        val prefixes: List<String>,
     )
 
+    /**
+     * Ways to compare a station name with [WELL_KNOWN] variants, each with spaces around:
+     * as it is, without "FM"/"Radyo", and also without the country ("Virgin Radio Türkiye").
+     */
+    private fun nameForms(name: String): NameForms {
+        val full = " ${normalize(name)} "
+        val short = full.replace(GENERIC_WORDS, " ").replace(SPACES, " ")
+        val bare = short.replace(EXTRA_WORDS, " ").replace(SPACES, " ")
+        return NameForms(exact = setOf(full, short, bare), prefixes = listOf(full, short))
+    }
+
+    private class KnownStation(
+        /** Official name, shown in the app */
+        val name: String,
+        variants: List<String>,
+    ) {
+        /** How stations are named in Radio Browser, normalized with spaces around */
+        val variants = variants.map { " ${RadioCatalog.normalize(it)} " }
+    }
+
     private val GENERIC_WORDS = Regex("\\b(fm|radyo|radio)\\b")
+    private val EXTRA_WORDS = Regex(
+        "\\b(turkey|turkiye|tr|turkiye nin|official|resmi|canli|live|yayin|online|hd|stream|" +
+                "[0-9]+ ?kbps|[0-9]+k)\\b"
+    )
     private val SPACES = Regex(" +")
 
-    /** Key (first variant) and the normalized variants, each surrounded by spaces */
-    private val WELL_KNOWN_KEYS: List<Pair<String, List<String>>> = WELL_KNOWN.map { variants ->
-        variants.first() to variants.map { " ${normalize(it)} " }
-    }
+    /** Words kept in capitals when a name is changed from all caps */
+    private val ACRONYMS = setOf("FM", "AM", "TRT", "NTV", "CNN", "TV", "HD", "BBC", "DJ", "R&B")
+
+    /**
+     * National stations everyone knows, in the order they're shown. Variants are how the
+     * station is named in Radio Browser, without "FM" and "Radyo"/"Radio".
+     */
+    private val WELL_KNOWN = listOf(
+        KnownStation("Kral Pop", listOf("kral pop")),
+        KnownStation("Kral FM", listOf("kral", "kral turk")),
+        KnownStation("Power Türk", listOf("power turk")),
+        KnownStation("Power Pop", listOf("power pop")),
+        KnownStation("Power FM", listOf("power")),
+        KnownStation("Süper FM", listOf("super")),
+        KnownStation("Joy Türk", listOf("joy turk", "joyturk")),
+        KnownStation("Metro FM", listOf("metro")),
+        KnownStation("Radyo Fenomen", listOf("fenomen", "fenomen turk")),
+        KnownStation(
+            "Number One Türk",
+            listOf("number one turk", "number1 turk", "numberone turk", "no1 turk"),
+        ),
+        KnownStation("Number One FM", listOf("number one", "number1", "numberone", "no1")),
+        KnownStation("Virgin Radio", listOf("virgin")),
+        KnownStation("Joy FM", listOf("joy")),
+        KnownStation("Best FM", listOf("best")),
+        KnownStation("Alem FM", listOf("alem")),
+        KnownStation("Slow Türk", listOf("slow turk", "slowturk")),
+        KnownStation("Radyo Seymen", listOf("seymen")),
+        KnownStation("TRT FM", listOf("trt fm")),
+        KnownStation("TRT Radyo 1", listOf("trt radyo 1", "trt radio 1", "trt 1")),
+        KnownStation("TRT Nağme", listOf("trt nagme")),
+        KnownStation("TRT Türkü", listOf("trt turku")),
+        KnownStation("TRT Radyo 3", listOf("trt radyo 3", "trt radio 3", "trt 3")),
+        KnownStation("TRT Radyo Haber", listOf("trt radyo haber", "trt haber", "radyo haber")),
+        KnownStation("Radyo D", listOf("d", "radyo d")),
+        KnownStation("Radyo 7", listOf("7", "radyo 7")),
+        KnownStation("Radyo Viva", listOf("viva")),
+        KnownStation("Pal Nostalji", listOf("pal nostalji")),
+        KnownStation("Pal FM", listOf("pal")),
+        KnownStation("Show Radyo", listOf("show")),
+        KnownStation("Damar FM", listOf("damar")),
+        KnownStation("Radyo 45lik", listOf("45lik", "45 lik")),
+        KnownStation("NTV Radyo", listOf("ntv")),
+        KnownStation("CNN Türk Radyo", listOf("cnn turk")),
+        KnownStation("Radyo Sputnik", listOf("sputnik")),
+        KnownStation("Radyospor", listOf("spor", "radyospor")),
+        KnownStation("Radyo Eksen", listOf("eksen")),
+        KnownStation("Açık Radyo", listOf("acik")),
+        KnownStation("Kafa Radyo", listOf("kafa")),
+        KnownStation("Radyo Trafik", listOf("trafik")),
+        KnownStation("Radyo Mydonose", listOf("mydonose")),
+        KnownStation("Radyo Voyage", listOf("voyage")),
+    )
 
     private fun matchProvince(words: List<String>, allowAmbiguous: Boolean): String? {
         for (word in words) {
