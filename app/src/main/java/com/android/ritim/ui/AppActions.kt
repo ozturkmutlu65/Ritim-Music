@@ -111,11 +111,22 @@ class AppActions(
     }
 
     /**
-     * Play [song] followed by YouTube Music's radio of it.
+     * Play [song] followed by songs like it (YouTube Music's radio of it).
+     *
+     * @param source Shown in the player, "<song> radio" by default
      */
-    fun startRadio(song: Song) {
-        val source = context.getString(R.string.radio_of, song.title)
-        Ritim.player.play(listOf(song), source = source)
+    fun startRadio(song: Song, source: String? = null) {
+        Ritim.player.play(
+            songs = listOf(song),
+            source = source ?: context.getString(R.string.radio_of, song.title),
+        )
+
+        // With autoplay on, the playback service fills the queue with similar songs on its
+        // own: adding them here too would queue them twice
+        if (Ritim.settings.current.autoplay) {
+            return
+        }
+
         scope.launch {
             val radio = withContext(Dispatchers.IO) {
                 runCatching { Ritim.repository.radio(song.id) }.getOrNull().orEmpty()

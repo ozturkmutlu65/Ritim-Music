@@ -189,10 +189,14 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
 
     val source = stringResource(R.string.search_results_source, query)
 
-    fun open(item: MusicItem, songs: List<Song>) {
+    fun open(item: MusicItem) {
         keyboard?.hide()
         Ritim.settings.addSearchQuery(query)
-        actions.openItem(item, songs, source)
+        when (item) {
+            // A song from the results: play it with songs like it, not the other results
+            is Song -> actions.startRadio(item, source)
+            else -> actions.openItem(item)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -339,7 +343,6 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
 
                 false -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     current.sections.forEach { section ->
-                        val songs = section.items.filterIsInstance<Song>()
                         item(key = section.key) {
                             SectionHeader(title = section.title)
                         }
@@ -349,7 +352,7 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
                         ) { item ->
                             MusicItemRow(
                                 item = item,
-                                onClick = { open(item, songs) },
+                                onClick = { open(item) },
                                 onMore = (item as? Song)?.let { song ->
                                     { actions.showSongMenu(song) }
                                 },
@@ -366,7 +369,6 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
                 )
 
                 false -> {
-                    val songs = current.items.filterIsInstance<Song>()
                     LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
                         items(
                             current.items,
@@ -374,7 +376,7 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel()) {
                         ) { item ->
                             MusicItemRow(
                                 item = item,
-                                onClick = { open(item, songs) },
+                                onClick = { open(item) },
                                 onMore = (item as? Song)?.let { song ->
                                     { actions.showSongMenu(song) }
                                 },
