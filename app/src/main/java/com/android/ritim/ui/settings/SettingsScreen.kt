@@ -109,6 +109,12 @@ fun SettingsScreen() {
                 checked = settings.autoplay,
                 onCheckedChange = { Ritim.settings.setAutoplay(it) },
             )
+            SwitchRow(
+                title = stringResource(R.string.settings_stop_on_close),
+                summary = stringResource(R.string.settings_stop_on_close_summary),
+                checked = settings.stopOnTaskRemoved,
+                onCheckedChange = { Ritim.settings.setStopOnTaskRemoved(it) },
+            )
 
             GroupTitle(stringResource(R.string.settings_appearance))
             ClickRow(

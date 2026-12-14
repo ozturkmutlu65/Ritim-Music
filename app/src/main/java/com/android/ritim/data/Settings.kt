@@ -17,6 +17,7 @@ class Settings(context: Context) {
         val region: String,
         val language: String,
         val autoplay: Boolean,
+        val stopOnTaskRemoved: Boolean,
         val themeMode: ThemeMode,
         val dynamicColor: Boolean,
         val pureBlack: Boolean,
@@ -40,6 +41,8 @@ class Settings(context: Context) {
     }
 
     fun setAutoplay(enabled: Boolean) = update { it.copy(autoplay = enabled) }
+
+    fun setStopOnTaskRemoved(enabled: Boolean) = update { it.copy(stopOnTaskRemoved = enabled) }
 
     fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
 
@@ -77,6 +80,7 @@ class Settings(context: Context) {
         region = preferences.getString(KEY_REGION, null) ?: defaultRegion(),
         language = preferences.getString(KEY_LANGUAGE, null) ?: defaultLanguage(),
         autoplay = preferences.getBoolean(KEY_AUTOPLAY, true),
+        stopOnTaskRemoved = preferences.getBoolean(KEY_STOP_ON_TASK_REMOVED, true),
         themeMode = preferences.getString(KEY_THEME_MODE, null)
             ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
             ?: ThemeMode.DARK,
@@ -93,6 +97,7 @@ class Settings(context: Context) {
             .putString(KEY_REGION, values.region)
             .putString(KEY_LANGUAGE, values.language)
             .putBoolean(KEY_AUTOPLAY, values.autoplay)
+            .putBoolean(KEY_STOP_ON_TASK_REMOVED, values.stopOnTaskRemoved)
             .putString(KEY_THEME_MODE, values.themeMode.name)
             .putBoolean(KEY_DYNAMIC_COLOR, values.dynamicColor)
             .putBoolean(KEY_PURE_BLACK, values.pureBlack)
@@ -106,6 +111,7 @@ class Settings(context: Context) {
         private const val KEY_REGION = "region"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_AUTOPLAY = "autoplay"
+        private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_PURE_BLACK = "pure_black"

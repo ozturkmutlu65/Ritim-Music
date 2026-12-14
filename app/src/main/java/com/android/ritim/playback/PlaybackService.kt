@@ -94,10 +94,13 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Keep playing in the background, but don't stay around if nothing's playing
-        if (!player.playWhenReady || player.mediaItemCount == 0 ||
-            player.playbackState == Player.STATE_ENDED
+        // The app was swiped away from recents: stop the music too, unless the user wants it
+        // to keep playing in the background
+        if (Ritim.settings.current.stopOnTaskRemoved || !player.playWhenReady ||
+            player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED
         ) {
+            player.pause()
+            player.stop()
             stopSelf()
         }
     }
