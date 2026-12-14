@@ -11,6 +11,9 @@ import java.util.Locale
  * each category matches a list of words. A station can be in several categories.
  */
 object RadioCatalog {
+    // First: everything below uses it while the object is initialized
+    private val TURKISH = Locale.forLanguageTag("tr")
+
     enum class Category(
         val title: Int,
         val colors: Pair<Long, Long>,
@@ -135,6 +138,91 @@ object RadioCatalog {
         return matchProvince(normalize(station.name).split(' '), allowAmbiguous = false)
     }
 
+    /**
+     * The well known national stations among [stations], in the order of [WELL_KNOWN]: one
+     * station each (the most listened, as [stations] come most listened first). Only for Turkey,
+     * elsewhere it's empty and the most listened stations are shown instead.
+     */
+    fun wellKnown(stations: List<RadioStation>): List<RadioStation> {
+        val picked = mutableMapOf<String, RadioStation>()
+
+        for (station in stations) {
+            if (!station.country.equals("TR", ignoreCase = true)) {
+                continue
+            }
+            // Compared with and without "FM", "Radyo": "Radyo D" is " d ", "TRT FM" stays
+            val fullName = " ${normalize(station.name)} "
+            val shortName = fullName.replace(GENERIC_WORDS, " ").replace(SPACES, " ")
+            val key = WELL_KNOWN_KEYS.firstOrNull { (_, variants) ->
+                variants.any { fullName.startsWith(it) || shortName.startsWith(it) }
+            }?.first ?: continue
+            picked.putIfAbsent(key, station)
+        }
+
+        return WELL_KNOWN_KEYS.mapNotNull { (key, _) -> picked[key] }
+    }
+
+    /**
+     * National stations everyone knows, most listened first. Each name lists the ways stations
+     * are named in Radio Browser, without "FM" and "Radyo"/"Radio".
+     */
+    private val WELL_KNOWN = listOf(
+        listOf("kral pop"),
+        listOf("kral", "kral turk"),
+        listOf("power turk"),
+        listOf("power pop"),
+        listOf("power"),
+        listOf("super"),
+        listOf("joy turk", "joyturk"),
+        listOf("metro"),
+        listOf("fenomen", "fenomen turk"),
+        listOf("number one turk", "number1 turk", "numberone turk", "no1 turk"),
+        listOf("number one", "number1", "numberone", "no1"),
+        listOf("virgin"),
+        listOf("joy"),
+        listOf("best"),
+        listOf("alem"),
+        listOf("slow turk", "slowturk"),
+        listOf("seymen"),
+        listOf("trt fm"),
+        listOf("trt radyo 1", "trt radio 1", "trt 1"),
+        listOf("trt nagme"),
+        listOf("trt turku"),
+        listOf("trt radyo 3", "trt radio 3", "trt 3"),
+        listOf("trt haber", "radyo haber"),
+        listOf("d", "radyo d"),
+        listOf("7", "radyo 7"),
+        listOf("viva"),
+        listOf("pal nostalji"),
+        listOf("pal"),
+        listOf("show"),
+        listOf("damar"),
+        listOf("45lik", "45 lik"),
+        listOf("ntv"),
+        listOf("cnn turk"),
+        listOf("sputnik"),
+        listOf("spor", "radyospor"),
+        listOf("eksen"),
+        listOf("acik"),
+        listOf("kafa"),
+        listOf("trafik"),
+        listOf("mydonose"),
+        listOf("voyage"),
+        listOf("babylon"),
+        listOf("lounge"),
+        listOf("kuran", "diyanet"),
+        listOf("dost"),
+        listOf("baba"),
+    )
+
+    private val GENERIC_WORDS = Regex("\\b(fm|radyo|radio)\\b")
+    private val SPACES = Regex(" +")
+
+    /** Key (first variant) and the normalized variants, each surrounded by spaces */
+    private val WELL_KNOWN_KEYS: List<Pair<String, List<String>>> = WELL_KNOWN.map { variants ->
+        variants.first() to variants.map { " ${normalize(it)} " }
+    }
+
     private fun matchProvince(words: List<String>, allowAmbiguous: Boolean): String? {
         for (word in words) {
             if (!allowAmbiguous && word in AMBIGUOUS_NAMES) {
@@ -168,8 +256,6 @@ object RadioCatalog {
         .joinToString("")
         .replace(Regex("[^a-z0-9&+-]+"), " ")
         .trim()
-
-    private val TURKISH = Locale.forLanguageTag("tr")
 
     private val PROVINCES = listOf(
         "Adana", "Adıyaman", "Afyonkarahisar", "Ağrı", "Aksaray", "Amasya", "Ankara", "Antalya",

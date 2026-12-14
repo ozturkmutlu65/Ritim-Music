@@ -198,7 +198,8 @@ class RadioViewModel : ViewModel() {
         }
 
         return Catalog(
-            popular = stations.take(POPULAR_COUNT),
+            // Well known stations first; elsewhere than Turkey, the most listened
+            popular = RadioCatalog.wellKnown(stations).ifEmpty { stations.take(POPULAR_COUNT) },
             // In the enum's order (most asked first), empty ones left out
             categories = RadioCatalog.Category.entries.mapNotNull { category ->
                 categoryCounts[category]?.let { category to it }
