@@ -188,14 +188,42 @@ class MusicRepository(
     // Search
 
     /**
-     * Unfiltered search: YouTube Music's shelves (top result, songs, albums...).
+     * "All" search: artists, songs, albums and playlists, each from its own filtered search.
+     * YouTube Music's unfiltered search comes back in a layout that often parses to nothing,
+     * the filtered ones are reliable.
      */
-    suspend fun searchAll(query: String): Result<List<Section>, Error> =
-        client.search(query).map { response ->
-            YouTubeMusicParser.parseShelves(response).mapIndexed { index, shelf ->
-                shelf.toSection("search_$index").copy(style = Section.Style.LIST)
-            }.filter { it.items.isNotEmpty() }
+    suspend fun searchAll(query: String): Result<List<Section>, Error> = coroutineScope {
+        val groups = listOf(
+            Triple(SearchFilter.ARTISTS, R.string.filter_artists, MAX_SEARCH_ARTISTS),
+            Triple(SearchFilter.SONGS, R.string.filter_songs, MAX_SEARCH_SONGS),
+            Triple(SearchFilter.ALBUMS, R.string.filter_albums, MAX_SEARCH_ALBUMS),
+            Triple(SearchFilter.PLAYLISTS, R.string.filter_playlists, MAX_SEARCH_PLAYLISTS),
+        )
+
+        val results = groups.map { (filter, _, _) -> async { search(query, filter) } }
+            .map { it.await() }
+
+        if (results.all { it is Result.Failure }) {
+            return@coroutineScope Result.Failure(Error.IO)
         }
+
+        Result.Success(
+            groups.zip(results).mapNotNull { (group, result) ->
+                val (filter, title, max) = group
+                result.getOrNull()
+                    ?.take(max)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { items ->
+                        Section(
+                            key = "search_${filter.name}",
+                            title = context.getString(title),
+                            items = items,
+                            style = Section.Style.LIST,
+                        )
+                    }
+            }
+        )
+    }
 
     suspend fun search(query: String, filter: SearchFilter): Result<List<MusicItem>, Error> =
         client.search(query, filter).map { response ->
@@ -382,5 +410,10 @@ class MusicRepository(
         private const val MAX_HIT_SONGS = 50
 
         private const val SONG_GRID_MIN_ITEMS = 4
+
+        private const val MAX_SEARCH_ARTISTS = 3
+        private const val MAX_SEARCH_SONGS = 10
+        private const val MAX_SEARCH_ALBUMS = 6
+        private const val MAX_SEARCH_PLAYLISTS = 6
     }
 }

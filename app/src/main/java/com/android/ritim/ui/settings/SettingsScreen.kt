@@ -91,13 +91,13 @@ fun SettingsScreen() {
             GroupTitle(stringResource(R.string.settings_content))
             ClickRow(
                 title = stringResource(R.string.settings_region),
-                summary = Locale("", settings.region).getDisplayCountry(displayLocale)
+                summary = regionLocale(settings.region).getDisplayCountry(displayLocale)
                     .ifEmpty { settings.region },
                 onClick = { pickingRegion = true },
             )
             ClickRow(
                 title = stringResource(R.string.settings_language),
-                summary = Locale(settings.language).getDisplayLanguage(displayLocale)
+                summary = Locale.forLanguageTag(settings.language).getDisplayLanguage(displayLocale)
                     .replaceFirstChar { it.titlecase(displayLocale) },
                 onClick = { pickingLanguage = true },
             )
@@ -161,7 +161,7 @@ fun SettingsScreen() {
     if (pickingRegion) {
         val regions = remember {
             Locale.getISOCountries()
-                .map { code -> code to Locale("", code).getDisplayCountry(displayLocale) }
+                .map { code -> code to regionLocale(code).getDisplayCountry(displayLocale) }
                 .sortedBy { it.second }
         }
         ChoiceDialog(
@@ -179,7 +179,7 @@ fun SettingsScreen() {
     if (pickingLanguage) {
         val languages = remember {
             LANGUAGES.map { code ->
-                code to Locale(code).getDisplayLanguage(displayLocale)
+                code to Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
                     .replaceFirstChar { it.titlecase(displayLocale) }
             }
         }
@@ -221,6 +221,9 @@ fun SettingsScreen() {
         )
     }
 }
+
+private fun regionLocale(code: String): Locale =
+    runCatching { Locale.Builder().setRegion(code).build() }.getOrDefault(Locale.ROOT)
 
 private fun Settings.ThemeMode.label() = when (this) {
     Settings.ThemeMode.SYSTEM -> R.string.theme_system
