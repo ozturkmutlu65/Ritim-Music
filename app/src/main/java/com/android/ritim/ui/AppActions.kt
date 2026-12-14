@@ -30,6 +30,8 @@ object Routes {
     const val HISTORY = "history"
     const val DOWNLOADS = "downloads"
     const val RADIO = "radio"
+    const val RADIO_CATEGORY = "radio/category/{key}"
+    const val RADIO_PROVINCE = "radio/province/{name}"
     const val ALBUM = "album/{id}"
     const val ARTIST = "artist/{id}"
     const val PLAYLIST = "playlist/{id}"
@@ -39,6 +41,8 @@ object Routes {
     fun artist(id: String) = "artist/${Uri.encode(id)}"
     fun playlist(id: String) = "playlist/${Uri.encode(id)}"
     fun userPlaylist(id: String) = "user_playlist/${Uri.encode(id)}"
+    fun radioCategory(key: String) = "radio/category/${Uri.encode(key)}"
+    fun radioProvince(name: String) = "radio/province/${Uri.encode(name)}"
 }
 
 /**

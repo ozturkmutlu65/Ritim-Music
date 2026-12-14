@@ -1,7 +1,9 @@
 package com.android.ritim.ui.radio
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,19 +16,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,8 +47,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -51,13 +63,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.ritim.R
 import com.android.ritim.Ritim
+import com.android.ritim.data.RadioCatalog
 import com.android.ritim.data.Result
 import com.android.ritim.data.model.RADIO_ID_PREFIX
 import com.android.ritim.data.model.RadioStation
+import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.LoadingBox
 import com.android.ritim.ui.components.MessageBox
 import com.android.ritim.ui.components.SectionHeader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,21 +82,37 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/**
+ * The radio page: the country's stations sorted into categories and provinces.
+ */
 class RadioViewModel : ViewModel() {
+    data class Catalog(
+        val popular: List<RadioStation>,
+        val categories: List<Pair<RadioCatalog.Category, Int>>,
+        val provinces: List<Pair<String, Int>>,
+    )
+
     sealed interface UiState {
         data object Loading : UiState
         data object Error : UiState
-        data class Content(val stations: List<RadioStation>) : UiState
+        data class Content(val catalog: Catalog) : UiState
     }
 
-    private val _popular = MutableStateFlow<UiState>(UiState.Loading)
-    val popular = _popular.asStateFlow()
+    sealed interface ListState {
+        data object Loading : ListState
+        data object Error : ListState
+        data class Content(val stations: List<RadioStation>) : ListState
+    }
+
+    private val _state = MutableStateFlow<UiState>(UiState.Loading)
+    val state = _state.asStateFlow()
 
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
 
-    private val _results = MutableStateFlow<UiState?>(null)
+    private val _results = MutableStateFlow<ListState?>(null)
 
     /** Search results, null when not searching */
     val results = _results.asStateFlow()
@@ -91,34 +123,42 @@ class RadioViewModel : ViewModel() {
     private var searchJob: Job? = null
 
     init {
-        loadPopular()
+        load()
 
         viewModelScope.launch {
             Ritim.settings.values
                 .map { it.region }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { loadPopular() }
+                .collect {
+                    _state.value = UiState.Loading
+                    load()
+                }
         }
     }
 
-    fun loadPopular(refreshing: Boolean = false) {
-        if (refreshing) {
+    fun load(force: Boolean = false) {
+        if (force) {
             _isRefreshing.value = true
-        } else {
-            _popular.value = UiState.Loading
         }
 
         viewModelScope.launch {
-            val result = Ritim.radio.popular(Ritim.settings.current.region)
-            when (result) {
-                is Result.Success -> _popular.value = UiState.Content(result.data)
-                is Result.Failure -> if (_popular.value !is UiState.Content) {
-                    _popular.value = UiState.Error
+            when (val result = Ritim.radio.country(Ritim.settings.current.region, force)) {
+                is Result.Success -> _state.value = UiState.Content(
+                    withContext(Dispatchers.Default) { buildCatalog(result.data) }
+                )
+
+                is Result.Failure -> if (_state.value !is UiState.Content) {
+                    _state.value = UiState.Error
                 }
             }
             _isRefreshing.value = false
         }
+    }
+
+    fun retry() {
+        _state.value = UiState.Loading
+        load(force = true)
     }
 
     fun setQuery(query: String) {
@@ -136,39 +176,65 @@ class RadioViewModel : ViewModel() {
 
         searchJob = viewModelScope.launch {
             delay(delayMs)
-            _results.value = UiState.Loading
+            _results.value = ListState.Loading
             _results.value = when (val result = Ritim.radio.search(query)) {
-                is Result.Success -> UiState.Content(result.data)
-                is Result.Failure -> UiState.Error
+                is Result.Success -> ListState.Content(result.data)
+                is Result.Failure -> ListState.Error
             }
         }
+    }
+
+    private fun buildCatalog(stations: List<RadioStation>): Catalog {
+        val categoryCounts = mutableMapOf<RadioCatalog.Category, Int>()
+        val provinceCounts = mutableMapOf<String, Int>()
+
+        stations.forEach { station ->
+            RadioCatalog.categoriesOf(station).forEach {
+                categoryCounts[it] = (categoryCounts[it] ?: 0) + 1
+            }
+            RadioCatalog.provinceOf(station)?.let {
+                provinceCounts[it] = (provinceCounts[it] ?: 0) + 1
+            }
+        }
+
+        return Catalog(
+            popular = stations.take(POPULAR_COUNT),
+            // In the enum's order (most asked first), empty ones left out
+            categories = RadioCatalog.Category.entries.mapNotNull { category ->
+                categoryCounts[category]?.let { category to it }
+            },
+            // Most stations first
+            provinces = provinceCounts.entries
+                .sortedWith(
+                    compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }
+                )
+                .map { it.key to it.value },
+        )
     }
 
     companion object {
         private const val SEARCH_DELAY_MS = 500L
         private const val MIN_QUERY_LENGTH = 2
+        private const val POPULAR_COUNT = 50
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
-    val popular by viewModel.popular.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val library by Ritim.library.library.collectAsStateWithLifecycle()
-    val playerState by Ritim.player.state.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
+    val actions = LocalAppActions.current
 
     val favorites = library.stations
-    val favoriteIds = favorites.map { it.id }.toSet()
-    val playingId = playerState.currentSong?.id
-        ?.takeIf { it.startsWith(RADIO_ID_PREFIX) }
-        ?.removePrefix(RADIO_ID_PREFIX)
-
-    val popularTitle = stringResource(R.string.radio_popular)
     val favoritesTitle = stringResource(R.string.radio_favorites)
+    val popularTitle = stringResource(R.string.radio_popular)
+    val categoriesTitle = stringResource(R.string.radio_categories)
+    val provincesTitle = stringResource(R.string.radio_provinces)
     val searchTitle = stringResource(R.string.radio_search_results)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -215,82 +281,71 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
         )
 
         val searching = results
-
-        // Search results replace the rest while searching
         if (searching != null) {
-            when (searching) {
-                RadioViewModel.UiState.Loading -> LoadingBox()
-                RadioViewModel.UiState.Error -> MessageBox(
-                    message = stringResource(R.string.radio_error),
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = { viewModel.search() },
-                )
-
-                is RadioViewModel.UiState.Content -> when (searching.stations.isEmpty()) {
-                    true -> MessageBox(
-                        message = stringResource(R.string.no_results),
-                        icon = Icons.Rounded.Radio,
-                    )
-
-                    false -> StationList(
-                        stations = searching.stations,
-                        source = searchTitle,
-                        favoriteIds = favoriteIds,
-                        playingId = playingId,
-                    )
-                }
-            }
+            // Search results replace the rest while searching
+            StationListState(
+                state = searching,
+                source = searchTitle,
+                onRetry = { viewModel.search() },
+            )
         } else {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
-                onRefresh = { viewModel.loadPopular(refreshing = true) },
+                onRefresh = { viewModel.load(force = true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                when (val current = popular) {
+                when (val current = state) {
                     RadioViewModel.UiState.Loading -> LoadingBox()
 
                     RadioViewModel.UiState.Error -> MessageBox(
                         message = stringResource(R.string.radio_error),
                         actionLabel = stringResource(R.string.retry),
-                        onAction = { viewModel.loadPopular() },
+                        onAction = { viewModel.retry() },
                     )
 
-                    is RadioViewModel.UiState.Content -> StationList(
-                        stations = current.stations,
-                        source = popularTitle,
-                        favoriteIds = favoriteIds,
-                        playingId = playingId,
-                        header = {
-                            if (favorites.isNotEmpty()) {
-                                item(key = "favorites_title") {
-                                    SectionHeader(title = favoritesTitle)
+                    is RadioViewModel.UiState.Content -> {
+                        val catalog = current.catalog
+                        StationList(
+                            stations = catalog.popular,
+                            source = popularTitle,
+                            header = {
+                                if (favorites.isNotEmpty()) {
+                                    item(key = "favorites_title") {
+                                        SectionHeader(title = favoritesTitle)
+                                    }
+                                    item(key = "favorites") {
+                                        FavoriteStations(favorites, favoritesTitle)
+                                    }
                                 }
-                                item(key = "favorites") {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(favorites, key = { it.id }) { station ->
-                                            StationCard(
-                                                station = station,
-                                                isPlaying = station.id == playingId,
-                                                onClick = {
-                                                    Ritim.player.playStations(
-                                                        favorites,
-                                                        favorites.indexOf(station),
-                                                        favoritesTitle,
-                                                    )
-                                                },
-                                            )
+
+                                if (catalog.categories.isNotEmpty()) {
+                                    item(key = "categories_title") {
+                                        SectionHeader(title = categoriesTitle)
+                                    }
+                                    item(key = "categories") {
+                                        CategoryGrid(catalog.categories) { category ->
+                                            actions.navigate(Routes.radioCategory(category.name))
                                         }
                                     }
                                 }
-                            }
-                            item(key = "popular_title") {
-                                SectionHeader(title = popularTitle)
-                            }
-                        },
-                    )
+
+                                if (catalog.provinces.isNotEmpty()) {
+                                    item(key = "provinces_title") {
+                                        SectionHeader(title = provincesTitle)
+                                    }
+                                    item(key = "provinces") {
+                                        ProvinceGrid(catalog.provinces) { province ->
+                                            actions.navigate(Routes.radioProvince(province))
+                                        }
+                                    }
+                                }
+
+                                item(key = "popular_title") {
+                                    SectionHeader(title = popularTitle)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -298,13 +353,280 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
 }
 
 @Composable
+private fun FavoriteStations(favorites: List<RadioStation>, source: String) {
+    val playingId = rememberPlayingStationId()
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(favorites, key = { it.id }) { station ->
+            StationCard(
+                station = station,
+                isPlaying = station.id == playingId,
+                onClick = {
+                    Ritim.player.playStations(favorites, favorites.indexOf(station), source)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryGrid(
+    categories: List<Pair<RadioCatalog.Category, Int>>,
+    onClick: (RadioCatalog.Category) -> Unit,
+) {
+    val rows = if (categories.size > 4) 2 else 1
+
+    LazyHorizontalGrid(
+        rows = GridCells.Fixed(rows),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height((rows * 76 + (rows - 1) * 10).dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(categories.size, key = { categories[it].first.name }) { index ->
+            val (category, count) = categories[index]
+            Column(
+                modifier = Modifier
+                    .width(150.dp)
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(category.colors.first), Color(category.colors.second))
+                        )
+                    )
+                    .clickable { onClick(category) }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(category.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.station_count, count, count),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProvinceGrid(
+    provinces: List<Pair<String, Int>>,
+    onClick: (String) -> Unit,
+) {
+    val rows = when {
+        provinces.size > 12 -> 3
+        provinces.size > 4 -> 2
+        else -> 1
+    }
+
+    LazyHorizontalGrid(
+        rows = GridCells.Fixed(rows),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height((rows * 44 + (rows - 1) * 8).dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(provinces.size, key = { provinces[it].first }) { index ->
+            val (province, count) = provinces[index]
+            Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onClick(province) }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = province,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+// Station list page: one category or one province
+
+class RadioListViewModel(
+    private val filter: (RadioStation) -> Boolean,
+) : ViewModel() {
+    private val _state = MutableStateFlow<RadioViewModel.ListState>(
+        RadioViewModel.ListState.Loading
+    )
+    val state = _state.asStateFlow()
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _state.value = RadioViewModel.ListState.Loading
+        viewModelScope.launch {
+            val result = Ritim.radio.country(Ritim.settings.current.region)
+            _state.value = when (result) {
+                is Result.Success -> RadioViewModel.ListState.Content(
+                    withContext(Dispatchers.Default) { result.data.filter(filter) }
+                )
+
+                is Result.Failure -> RadioViewModel.ListState.Error
+            }
+        }
+    }
+}
+
+@Composable
+fun RadioCategoryScreen(key: String) {
+    val category = RadioCatalog.Category.entries.firstOrNull { it.name == key }
+    val viewModel = viewModel {
+        RadioListViewModel { station ->
+            category != null && category in RadioCatalog.categoriesOf(station)
+        }
+    }
+
+    RadioListPage(
+        title = category?.let { stringResource(it.title) }.orEmpty(),
+        viewModel = viewModel,
+    )
+}
+
+@Composable
+fun RadioProvinceScreen(province: String) {
+    val viewModel = viewModel {
+        RadioListViewModel { station -> RadioCatalog.provinceOf(station) == province }
+    }
+
+    RadioListPage(title = province, viewModel = viewModel)
+}
+
+@Composable
+private fun RadioListPage(
+    title: String,
+    viewModel: RadioListViewModel,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val actions = LocalAppActions.current
+    val stations = (state as? RadioViewModel.ListState.Content)?.stations.orEmpty()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { actions.back() }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (stations.isNotEmpty()) {
+                FilledIconButton(
+                    onClick = { Ritim.player.playStations(stations, 0, title) },
+                    modifier = Modifier.padding(end = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.play),
+                    )
+                }
+            }
+        }
+
+        StationListState(
+            state = state,
+            source = title,
+            onRetry = { viewModel.load() },
+        )
+    }
+}
+
+// Shared pieces
+
+@Composable
+private fun StationListState(
+    state: RadioViewModel.ListState,
+    source: String,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        RadioViewModel.ListState.Loading -> LoadingBox()
+
+        RadioViewModel.ListState.Error -> MessageBox(
+            message = stringResource(R.string.radio_error),
+            actionLabel = stringResource(R.string.retry),
+            onAction = onRetry,
+        )
+
+        is RadioViewModel.ListState.Content -> when (state.stations.isEmpty()) {
+            true -> MessageBox(
+                message = stringResource(R.string.no_results),
+                icon = Icons.Rounded.Radio,
+            )
+
+            false -> StationList(stations = state.stations, source = source)
+        }
+    }
+}
+
+@Composable
+private fun rememberPlayingStationId(): String? {
+    val playerState by Ritim.player.state.collectAsStateWithLifecycle()
+    return playerState.currentSong?.id
+        ?.takeIf { it.startsWith(RADIO_ID_PREFIX) }
+        ?.removePrefix(RADIO_ID_PREFIX)
+}
+
+@Composable
 private fun StationList(
     stations: List<RadioStation>,
     source: String,
-    favoriteIds: Set<String>,
-    playingId: String?,
-    header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
+    header: LazyListScope.() -> Unit = {},
 ) {
+    val library by Ritim.library.library.collectAsStateWithLifecycle()
+    val favoriteIds = library.stations.map { it.id }.toSet()
+    val playingId = rememberPlayingStationId()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
@@ -356,9 +678,13 @@ private fun StationRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (station.details.isNotEmpty()) {
+            val details = listOfNotNull(
+                RadioCatalog.provinceOf(station),
+                station.details.ifEmpty { null },
+            ).joinToString(" • ")
+            if (details.isNotEmpty()) {
                 Text(
-                    text = station.details,
+                    text = details,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -400,12 +726,25 @@ private fun StationCard(
             .width(110.dp)
             .clickable(onClick = onClick),
     ) {
-        Artwork(
-            url = station.favicon,
-            modifier = Modifier.size(110.dp),
-            shape = RoundedCornerShape(12.dp),
-            placeholder = Icons.Rounded.Radio,
-        )
+        Box {
+            Artwork(
+                url = station.favicon,
+                modifier = Modifier.size(110.dp),
+                shape = RoundedCornerShape(12.dp),
+                placeholder = Icons.Rounded.Radio,
+            )
+            if (isPlaying) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(22.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = station.name,

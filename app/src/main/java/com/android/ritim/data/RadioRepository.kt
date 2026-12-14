@@ -30,6 +30,7 @@ class RadioRepository {
         val favicon: String = "",
         val tags: String = "",
         val countrycode: String = "",
+        val state: String = "",
         val codec: String = "",
         val bitrate: Int = 0,
         @SerialName("lastcheckok") val lastCheckOk: Int = 1,
@@ -37,7 +38,7 @@ class RadioRepository {
 
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -57,16 +58,43 @@ class RadioRepository {
     @Volatile
     private var preferredServer = SERVERS.first()
 
+    private data class CachedCountry(
+        val countryCode: String,
+        val atMs: Long,
+        val stations: List<RadioStation>,
+    )
+
+    @Volatile
+    private var cachedCountry: CachedCountry? = null
+
     /**
-     * The most listened stations of a country.
+     * All the stations of a country, most listened first. Categories and provinces are made
+     * from these on the device, so it's one request, kept for a while.
+     *
+     * @param force Load again even if recently loaded (pull to refresh)
      */
-    suspend fun popular(countryCode: String): Result<List<RadioStation>, Error> =
-        stations("search") {
+    suspend fun country(
+        countryCode: String,
+        force: Boolean = false,
+    ): Result<List<RadioStation>, Error> {
+        val now = System.currentTimeMillis()
+        if (!force) {
+            cachedCountry?.takeIf {
+                it.countryCode == countryCode && now - it.atMs < COUNTRY_CACHE_MS
+            }?.let { return Result.Success(it.stations) }
+        }
+
+        val result = stations("search") {
             addQueryParameter("countrycode", countryCode)
             addQueryParameter("order", "clickcount")
             addQueryParameter("reverse", "true")
-            addQueryParameter("limit", POPULAR_LIMIT.toString())
+            addQueryParameter("limit", COUNTRY_LIMIT.toString())
         }
+        if (result is Result.Success) {
+            cachedCountry = CachedCountry(countryCode, now, result.data)
+        }
+        return result
+    }
 
     suspend fun search(query: String): Result<List<RadioStation>, Error> =
         stations("search") {
@@ -151,6 +179,7 @@ class RadioRepository {
             favicon = favicon.trim().takeIf { it.startsWith("http") },
             tags = tags.takeIf { it.isNotBlank() },
             country = countrycode.takeIf { it.isNotBlank() },
+            state = state.trim().takeIf { it.isNotBlank() },
             codec = codec.takeIf { it.isNotBlank() },
             bitrate = bitrate.takeIf { it > 0 },
         )
@@ -168,7 +197,8 @@ class RadioRepository {
             "https://all.api.radio-browser.info",
         )
 
-        private const val POPULAR_LIMIT = 100
+        private const val COUNTRY_LIMIT = 3000
+        private const val COUNTRY_CACHE_MS = 30 * 60 * 1000L
         private const val SEARCH_LIMIT = 60
     }
 }

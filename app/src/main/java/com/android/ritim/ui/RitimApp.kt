@@ -61,6 +61,8 @@ import com.android.ritim.ui.home.HomeScreen
 import com.android.ritim.ui.library.LibraryScreen
 import com.android.ritim.ui.player.MiniPlayer
 import com.android.ritim.ui.player.NowPlayingScreen
+import com.android.ritim.ui.radio.RadioCategoryScreen
+import com.android.ritim.ui.radio.RadioProvinceScreen
 import com.android.ritim.ui.radio.RadioScreen
 import com.android.ritim.ui.search.SearchScreen
 import com.android.ritim.ui.settings.SettingsScreen
@@ -152,6 +154,18 @@ fun RitimApp(openPlayerRequest: Int) {
                     composable(Routes.DOWNLOADS) { DownloadsScreen() }
                     composable(Routes.RADIO) { RadioScreen() }
                     composable(
+                        Routes.RADIO_CATEGORY,
+                        arguments = listOf(navArgument("key") { type = NavType.StringType }),
+                    ) { entry ->
+                        RadioCategoryScreen(entry.arguments?.getString("key").orEmpty())
+                    }
+                    composable(
+                        Routes.RADIO_PROVINCE,
+                        arguments = listOf(navArgument("name") { type = NavType.StringType }),
+                    ) { entry ->
+                        RadioProvinceScreen(entry.arguments?.getString("name").orEmpty())
+                    }
+                    composable(
                         Routes.ALBUM,
                         arguments = listOf(navArgument("id") { type = NavType.StringType }),
                     ) { entry ->
@@ -203,7 +217,9 @@ private fun BottomBar(navController: NavHostController) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         TABS.forEach { tab ->
-            val selected = destination?.hierarchy?.any { it.route == tab.route } == true
+            val selected = destination?.hierarchy?.any {
+                it.route == tab.route || it.route?.startsWith("${tab.route}/") == true
+            } == true
             NavigationBarItem(
                 selected = selected,
                 onClick = {

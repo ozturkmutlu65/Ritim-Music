@@ -2,6 +2,7 @@ package com.android.ritim.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
@@ -94,19 +95,32 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // The app was swiped away from recents: stop the music too, unless the user wants it
-        // to keep playing in the background
-        if (Ritim.settings.current.stopOnTaskRemoved || !player.playWhenReady ||
-            player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED
-        ) {
-            player.pause()
-            player.stop()
-            stopSelf()
+        // The app was swiped away from recents: end everything, unless the user wants the
+        // music to keep playing in the background
+        val keepPlaying = !Ritim.settings.current.stopOnTaskRemoved && player.playWhenReady &&
+                player.mediaItemCount > 0 && player.playbackState != Player.STATE_ENDED
+        if (keepPlaying) {
+            return
+        }
+
+        player.stop()
+        player.clearMediaItems()
+        mediaSession?.release()
+        mediaSession = null
+        player.release()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+
+        // Nothing of the app should stay behind: end the process too, unless songs are
+        // downloading (their service would be killed halfway)
+        if (Downloads.manager.currentDownloads.isEmpty()) {
+            Process.killProcess(Process.myPid())
         }
     }
 
     override fun onDestroy() {
         scope.cancel()
+        // Already released if the app was swiped away
         mediaSession?.run {
             player.release()
             release()

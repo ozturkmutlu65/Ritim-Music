@@ -107,6 +107,8 @@ data class RadioStation(
     val favicon: String? = null,
     val tags: String? = null,
     val country: String? = null,
+    /** Province or state, as entered in Radio Browser */
+    val state: String? = null,
     val codec: String? = null,
     val bitrate: Int? = null,
 ) {
