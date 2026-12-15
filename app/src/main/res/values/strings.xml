@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Ritim</string>
+    <string name="app_name" translatable="false">Rhythm</string>
 
     <!-- Tabs -->
     <string name="tab_home">Ana sayfa</string>
@@ -215,9 +215,9 @@
 
     <!-- Widget -->
     <string name="widget_idle">Müzik çalmıyor</string>
-    <string name="widget_label">Ritim</string>
+    <string name="widget_label">Rhythm</string>
     <string name="widget_paused">Duraklatıldı</string>
-    <string name="widget_large_label">Ritim ve öneriler</string>
+    <string name="widget_large_label">Rhythm ve öneriler</string>
     <string name="widget_large_description">Çalan şarkı ve sıradaki öneriler</string>
     <string name="widget_suggestions">Sıradaki öneriler</string>
     <string name="widget_recent">Son dinlediklerin</string>

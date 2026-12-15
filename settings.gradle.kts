@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Ritim"
+rootProject.name = "Rhythm"
 include(":app")

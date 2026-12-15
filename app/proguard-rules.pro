@@ -15,7 +15,7 @@
 
 # kotlinx.serialization: library file models
 -keepattributes *Annotation*, InnerClasses
--keepclassmembers @kotlinx.serialization.Serializable class com.android.ritim.** {
+-keepclassmembers @kotlinx.serialization.Serializable class com.android.rhythm.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }

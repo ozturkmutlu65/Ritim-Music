@@ -1,8 +1,8 @@
-# Ritim
+# Rhythm
 
 YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, hesap gerektirmeyen online müzik uygulaması. Jetpack Compose, Material 3 (Material You) ve Media3 ile yazıldı.
 
-- **Paket:** `com.android.ritim`
+- **Paket:** `com.android.rhythm`
 - **En düşük Android sürümü:** 11 (API 30)
 - **Lisans:** GPL-3.0 (NewPipe Extractor nedeniyle)
 

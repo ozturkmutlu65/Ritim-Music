@@ -17,11 +17,11 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.android.ritim"
+    namespace = "com.android.rhythm"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.android.ritim"
+        applicationId = "com.android.rhythm"
         minSdk = 30
         targetSdk = 36
         versionCode = 1

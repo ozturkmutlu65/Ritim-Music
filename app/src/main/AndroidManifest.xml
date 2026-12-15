@@ -11,13 +11,13 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
-        android:name=".RitimApplication"
+        android:name=".RhythmApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Ritim"
+        android:theme="@style/Theme.Rhythm"
         android:usesCleartextTraffic="true">
 
         <activity
@@ -50,7 +50,7 @@
 
         <!-- Home screen widget -->
         <receiver
-            android:name=".widget.RitimWidget"
+            android:name=".widget.RhythmWidget"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -62,7 +62,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.RitimWidgetLarge"
+            android:name=".widget.RhythmWidgetLarge"
             android:exported="true"
             android:label="@string/widget_large_label">
             <intent-filter>
@@ -75,7 +75,7 @@
 
         <!-- Offline downloads -->
         <service
-            android:name=".playback.RitimDownloadService"
+            android:name=".playback.RhythmDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>
