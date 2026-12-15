@@ -175,8 +175,24 @@ object RadioCatalog {
         officialName(original, isTurkish)?.let { return it }
 
         val cleaned = clean(original, isTurkish).ifBlank { original }
-        return officialName(cleaned, isTurkish) ?: cleaned
+        officialName(cleaned, isTurkish)?.let { return it }
+
+        // Spare streams of a well known station: "Kral Pop Alternatif 2" is Kral Pop
+        val words = cleaned.split(' ')
+        val withoutStreamWords = words.filter { normalize(it) !in STREAM_WORDS }
+            .dropLastWhile { it.all { char -> char.isDigit() } }
+        if (withoutStreamWords.size < words.size && withoutStreamWords.isNotEmpty()) {
+            officialName(withoutStreamWords.joinToString(" "), isTurkish)?.let { return it }
+        }
+
+        return cleaned
     }
+
+    /** Words naming a spare stream of a station rather than the station */
+    private val STREAM_WORDS = setOf(
+        "alternatif", "alternative", "alt", "yedek", "backup", "mirror", "server", "sunucu",
+        "link", "kanal", "channel", "web", "mobil", "mobile", "app",
+    )
 
     private fun officialName(name: String, isTurkish: Boolean): String? {
         if (!isTurkish) {
@@ -229,6 +245,11 @@ object RadioCatalog {
             return token
         }
 
+        // Brands written as one word: "POWERTURK Slow" is "Power Türk Slow"
+        if (isTurkish) {
+            JOINED_BRANDS[normalize(token)]?.let { return it }
+        }
+
         // Typed without Turkish letters: "TURKU", "Super", "istanbul"
         if (isTurkish && token.all { it.code < 128 }) {
             val key = normalize(token)
@@ -277,6 +298,21 @@ object RadioCatalog {
     private val TRAILING_COUNTRY = setOf("turkey", "tr")
     private val LOWERCASE_WORDS = setOf("ve", "ile", "de", "da", "ft", "feat", "of", "the", "and")
 
+    private val JOINED_BRANDS = mapOf(
+        "powerturk" to "Power Türk",
+        "powerpop" to "Power Pop",
+        "joyturk" to "Joy Türk",
+        "slowturk" to "Slow Türk",
+        "kralpop" to "Kral Pop",
+        "kralturk" to "Kral Türk",
+        "numberone" to "Number One",
+        "number1" to "Number One",
+        "no1" to "Number One",
+        "superfm" to "Süper FM",
+        "metrofm" to "Metro FM",
+        "virginradio" to "Virgin Radio",
+    )
+
     /** Words often typed without Turkish letters, by [normalize]d form */
     private val WORD_FIXES = listOf(
         "Türk", "Türkçe", "Türkü", "Türküler", "Türkülerle", "Türkiye", "Süper", "Müzik",
@@ -307,8 +343,14 @@ object RadioCatalog {
         val name: String,
         variants: List<String>,
     ) {
-        /** How stations are named in Radio Browser, normalized with spaces around */
-        val variants = variants.map { " ${RadioCatalog.normalize(it)} " }
+        /**
+         * How stations are named in Radio Browser, normalized with spaces around, also written
+         * as one word ("Powerturk", "Joyturk")
+         */
+        val variants = variants.flatMap { variant ->
+            val normalized = RadioCatalog.normalize(variant)
+            listOf(" $normalized ", " ${normalized.replace(" ", "")} ")
+        }.distinct()
     }
 
     private val GENERIC_WORDS = Regex("\\b(fm|radyo|radio)\\b")

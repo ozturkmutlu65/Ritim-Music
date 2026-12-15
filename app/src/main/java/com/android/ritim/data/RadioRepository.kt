@@ -141,6 +141,8 @@ class RadioRepository {
                     val stations = json.decodeFromString(listSerializer, body)
                         .mapNotNull { it.toStation() }
                         .distinctBy { it.url }
+                        // The same station added several times: keep the most listened
+                        .distinctBy { RadioCatalog.normalize(it.name) to it.country }
 
                     preferredServer = server
                     stations.forEach { knownStations[it.id] = it }
