@@ -41,6 +41,7 @@ import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.Settings
 import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.Routes
 import com.android.ritim.ui.detail.ConfirmDialog
 import java.util.Locale
 
@@ -114,6 +115,14 @@ fun SettingsScreen() {
                 summary = stringResource(R.string.settings_stop_on_close_summary),
                 checked = settings.stopOnTaskRemoved,
                 onCheckedChange = { Ritim.settings.setStopOnTaskRemoved(it) },
+            )
+
+            ClickRow(
+                title = stringResource(R.string.equalizer),
+                summary = stringResource(
+                    if (settings.equalizerEnabled) R.string.equalizer_on else R.string.equalizer_off
+                ),
+                onClick = { actions.navigate(Routes.EQUALIZER) },
             )
 
             GroupTitle(stringResource(R.string.settings_appearance))

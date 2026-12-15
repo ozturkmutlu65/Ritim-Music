@@ -29,7 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -73,6 +76,7 @@ import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.playback.PlayerConnection
 import com.android.ritim.ui.LocalAppActions
+import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.formatDuration
 import com.android.ritim.ui.components.rememberArtworkColor
@@ -94,6 +98,8 @@ fun NowPlayingScreen(
     val song = state.currentSong
     val scope = rememberCoroutineScope()
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
@@ -441,13 +447,63 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Queue
+            // Lyrics, sleep timer, equalizer, queue
+            val sleepMinutes = rememberSleepTimerMinutes()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (!state.isLive) {
+                    IconButton(onClick = { showLyrics = true }, enabled = song != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.FormatQuote,
+                            contentDescription = stringResource(R.string.lyrics),
+                            tint = Color.White,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { showSleepTimer = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bedtime,
+                        contentDescription = stringResource(R.string.sleep_timer),
+                        tint = when (sleepMinutes) {
+                            null -> Color.White
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                    )
+                    sleepMinutes?.let { minutes ->
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = when (minutes) {
+                                0 -> stringResource(R.string.sleep_timer_end_of_song_short)
+                                else -> stringResource(R.string.minutes_short, minutes)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        onClose()
+                        actions.navigate(Routes.EQUALIZER)
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Equalizer,
+                        contentDescription = stringResource(R.string.equalizer),
+                        tint = Color.White,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showQueue = true }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
@@ -461,6 +517,14 @@ fun NowPlayingScreen(
 
     if (showQueue) {
         QueueSheet(state = state, onDismiss = { showQueue = false })
+    }
+
+    if (showLyrics && song != null) {
+        LyricsSheet(song = song, background = color, onDismiss = { showLyrics = false })
+    }
+
+    if (showSleepTimer) {
+        SleepTimerSheet(onDismiss = { showSleepTimer = false })
     }
 }
 

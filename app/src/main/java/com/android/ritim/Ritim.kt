@@ -2,6 +2,7 @@ package com.android.ritim
 
 import android.app.Application
 import com.android.ritim.data.LibraryStore
+import com.android.ritim.data.LyricsRepository
 import com.android.ritim.data.MusicRepository
 import com.android.ritim.data.RadioRepository
 import com.android.ritim.data.Settings
@@ -30,6 +31,8 @@ object Ritim {
         private set
     lateinit var radio: RadioRepository
         private set
+    lateinit var lyrics: LyricsRepository
+        private set
 
     private var initialized = false
 
@@ -44,6 +47,7 @@ object Ritim {
         repository = MusicRepository(application, settings, library)
         player = PlayerConnection(application)
         radio = RadioRepository()
+        lyrics = LyricsRepository()
         Downloads.init(application)
 
         // Set up the YouTube Music client (and NewPipe) right away

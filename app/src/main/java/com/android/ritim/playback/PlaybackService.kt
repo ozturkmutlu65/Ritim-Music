@@ -2,6 +2,7 @@ package com.android.ritim.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -25,12 +26,20 @@ import com.android.ritim.Ritim
 import com.android.ritim.data.model.RADIO_ID_PREFIX
 import com.android.ritim.data.youtube.YouTube
 import com.android.ritim.ui.MainActivity
+import com.android.ritim.widget.RitimWidget
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -70,6 +79,25 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(errorListener)
         player.addListener(queueListener)
+        player.addListener(extrasListener)
+
+        // Equalizer on the player's audio, set again whenever the settings change
+        AudioEffects.attach(player.audioSessionId, Ritim.settings.current)
+        scope.launch {
+            Ritim.settings.values.collect { AudioEffects.apply(it) }
+        }
+
+        // Sleep timer
+        scope.launch {
+            SleepTimer.state.collectLatest { state ->
+                player.pauseAtEndOfMediaItems = state is SleepTimer.State.EndOfSong
+                if (state is SleepTimer.State.Until) {
+                    delay(state.remainingMs)
+                    player.pause()
+                    SleepTimer.cancel()
+                }
+            }
+        }
 
         mediaSession = MediaSession.Builder(this, player)
             .setCallback(sessionCallback)
@@ -105,6 +133,9 @@ class PlaybackService : MediaSessionService() {
 
         player.stop()
         player.clearMediaItems()
+        SleepTimer.cancel()
+        AudioEffects.release()
+        RitimWidget.update(this, RitimWidget.Content())
         mediaSession?.release()
         mediaSession = null
         player.release()
@@ -120,6 +151,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         scope.cancel()
+        AudioEffects.release()
+        RitimWidget.update(this, RitimWidget.Content())
         // Already released if the app was swiped away
         mediaSession?.run {
             player.release()
@@ -204,6 +237,71 @@ class PlaybackService : MediaSessionService() {
     private var autoplayRequestMediaId: String? = null
     private var autoplayFailedMediaId: String? = null
     private var autoplayFailedAtMs = 0L
+
+    // Equalizer, sleep timer and widget
+
+    private var widgetArtworkUrl: String? = null
+    private var widgetArtwork: Bitmap? = null
+    private var widgetArtworkJob: Job? = null
+
+    private val extrasListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            AudioEffects.attach(audioSessionId, Ritim.settings.current)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // "Stop at the end of the song" did its job
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                SleepTimer.state.value is SleepTimer.State.EndOfSong
+            ) {
+                SleepTimer.cancel()
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            updateWidget()
+        }
+    }
+
+    private fun updateWidget() {
+        val item = player.currentMediaItem
+        val metadata = item?.mediaMetadata
+        val artworkUrl = metadata?.artworkUri?.toString()
+
+        if (artworkUrl != widgetArtworkUrl) {
+            widgetArtworkUrl = artworkUrl
+            widgetArtwork = null
+            widgetArtworkJob?.cancel()
+            if (artworkUrl != null) {
+                widgetArtworkJob = scope.launch {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val request = ImageRequest.Builder(this@PlaybackService)
+                                .data(artworkUrl)
+                                .size(WIDGET_ARTWORK_SIZE)
+                                .allowHardware(false)
+                                .build()
+                            imageLoader.execute(request).image?.toBitmap()
+                        }.getOrNull()
+                    }
+                    if (widgetArtworkUrl == artworkUrl) {
+                        widgetArtwork = bitmap
+                        updateWidget()
+                    }
+                }
+            }
+        }
+
+        RitimWidget.update(
+            this,
+            RitimWidget.Content(
+                title = metadata?.title?.toString(),
+                artist = metadata?.artist?.toString(),
+                artwork = widgetArtwork,
+                isPlaying = player.isPlaying,
+            ),
+        )
+    }
 
     private val queueListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -312,5 +410,7 @@ class PlaybackService : MediaSessionService() {
         private const val AUTOPLAY_MIN_REMAINING = 2
         private const val AUTOPLAY_BATCH_SIZE = 20
         private const val AUTOPLAY_RETRY_MS = 30_000L
+
+        private const val WIDGET_ARTWORK_SIZE = 256
     }
 }

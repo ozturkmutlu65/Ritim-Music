@@ -24,6 +24,13 @@ class Settings(context: Context) {
         val searchHistory: List<String>,
         /** Country of the radio page, empty to follow [region] */
         val radioCountry: String,
+        val equalizerEnabled: Boolean,
+        /** Equalizer preset, -1 for the user's own band levels */
+        val equalizerPreset: Int,
+        /** Band levels in millibels, when no preset */
+        val equalizerBands: List<Int>,
+        /** 0..1000 */
+        val bassBoost: Int,
     ) {
         /** The country whose radio stations are shown, or [RadioRepository.WORLD] */
         val radioCountryCode: String
@@ -49,6 +56,38 @@ class Settings(context: Context) {
     fun setAutoplay(enabled: Boolean) = update { it.copy(autoplay = enabled) }
 
     fun setRadioCountry(code: String) = update { it.copy(radioCountry = code) }
+
+    fun setEqualizerEnabled(enabled: Boolean) = update { it.copy(equalizerEnabled = enabled) }
+
+    /**
+     * Use a preset; [levels] are its band levels, kept so moving a band starts from them.
+     */
+    fun setEqualizerPreset(preset: Int, levels: List<Int>?) = update {
+        it.copy(
+            equalizerEnabled = true,
+            equalizerPreset = preset,
+            equalizerBands = levels ?: it.equalizerBands,
+        )
+    }
+
+    fun setEqualizerBand(band: Int, level: Int, bandCount: Int) = update { values ->
+        val bands = values.equalizerBands.toMutableList()
+        while (bands.size < bandCount) {
+            bands.add(0)
+        }
+        if (band in bands.indices) {
+            bands[band] = level
+        }
+        values.copy(equalizerEnabled = true, equalizerPreset = -1, equalizerBands = bands)
+    }
+
+    fun setBassBoost(strength: Int) = update {
+        it.copy(equalizerEnabled = true, bassBoost = strength.coerceIn(0, 1000))
+    }
+
+    fun resetEqualizer() = update {
+        it.copy(equalizerPreset = -1, equalizerBands = listOf(), bassBoost = 0)
+    }
 
     fun setStopOnTaskRemoved(enabled: Boolean) = update { it.copy(stopOnTaskRemoved = enabled) }
 
@@ -99,6 +138,13 @@ class Settings(context: Context) {
             ?.filter { it.isNotBlank() }
             .orEmpty(),
         radioCountry = preferences.getString(KEY_RADIO_COUNTRY, null).orEmpty(),
+        equalizerEnabled = preferences.getBoolean(KEY_EQUALIZER_ENABLED, false),
+        equalizerPreset = preferences.getString(KEY_EQUALIZER_PRESET, null)?.toIntOrNull() ?: -1,
+        equalizerBands = preferences.getString(KEY_EQUALIZER_BANDS, null)
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            .orEmpty(),
+        bassBoost = preferences.getString(KEY_BASS_BOOST, null)?.toIntOrNull() ?: 0,
     )
 
     private fun save(values: Values) {
@@ -107,6 +153,10 @@ class Settings(context: Context) {
             .putString(KEY_LANGUAGE, values.language)
             .putBoolean(KEY_AUTOPLAY, values.autoplay)
             .putString(KEY_RADIO_COUNTRY, values.radioCountry)
+            .putBoolean(KEY_EQUALIZER_ENABLED, values.equalizerEnabled)
+            .putString(KEY_EQUALIZER_PRESET, values.equalizerPreset.toString())
+            .putString(KEY_EQUALIZER_BANDS, values.equalizerBands.joinToString(","))
+            .putString(KEY_BASS_BOOST, values.bassBoost.toString())
             .putBoolean(KEY_STOP_ON_TASK_REMOVED, values.stopOnTaskRemoved)
             .putString(KEY_THEME_MODE, values.themeMode.name)
             .putBoolean(KEY_DYNAMIC_COLOR, values.dynamicColor)
@@ -122,6 +172,10 @@ class Settings(context: Context) {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_AUTOPLAY = "autoplay"
         private const val KEY_RADIO_COUNTRY = "radio_country"
+        private const val KEY_EQUALIZER_ENABLED = "equalizer_enabled"
+        private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
+        private const val KEY_EQUALIZER_BANDS = "equalizer_bands"
+        private const val KEY_BASS_BOOST = "bass_boost"
         private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"

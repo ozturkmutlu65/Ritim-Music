@@ -184,6 +184,39 @@
     <string name="live">Canlı</string>
     <string name="live_radio">Canlı yayın</string>
 
+    <!-- Lyrics -->
+    <string name="lyrics">Şarkı sözleri</string>
+    <string name="lyrics_not_found">Bu şarkının sözleri bulunamadı.</string>
+    <string name="lyrics_error">Sözler yüklenemedi. İnternet bağlantını kontrol et.</string>
+
+    <!-- Sleep timer -->
+    <string name="sleep_timer">Uyku zamanlayıcı</string>
+    <string name="sleep_timer_end_of_song">Şarkı bitince</string>
+    <string name="sleep_timer_end_of_song_short">Şarkı sonu</string>
+    <string name="sleep_timer_off">Zamanlayıcıyı kapat</string>
+    <string name="minutes_short">%1$d dk</string>
+    <plurals name="minutes">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
+    <plurals name="sleep_timer_remaining">
+        <item quantity="one">Müzik %d dakika sonra duracak</item>
+        <item quantity="other">Müzik %d dakika sonra duracak</item>
+    </plurals>
+
+    <!-- Equalizer -->
+    <string name="equalizer">Ekolayzır</string>
+    <string name="equalizer_on">Açık</string>
+    <string name="equalizer_off">Kapalı</string>
+    <string name="equalizer_custom">Özel</string>
+    <string name="equalizer_bass_boost">Bas güçlendirme</string>
+    <string name="equalizer_reset">Sıfırla</string>
+    <string name="equalizer_not_ready">Ekolayzır bir şarkı çalmaya başlayınca hazır olur.</string>
+
+    <!-- Widget -->
+    <string name="widget_idle">Müzik çalmıyor</string>
+    <string name="widget_description">Çalan şarkı ve oynatma düğmeleri</string>
+
     <!-- Common -->
     <string name="back">Geri</string>
     <string name="close">Kapat</string>

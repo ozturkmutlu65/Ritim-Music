@@ -65,6 +65,7 @@ import com.android.ritim.ui.radio.RadioCategoryScreen
 import com.android.ritim.ui.radio.RadioProvinceScreen
 import com.android.ritim.ui.radio.RadioScreen
 import com.android.ritim.ui.search.SearchScreen
+import com.android.ritim.ui.settings.EqualizerScreen
 import com.android.ritim.ui.settings.SettingsScreen
 
 private data class Tab(
@@ -149,6 +150,7 @@ fun RitimApp(openPlayerRequest: Int) {
                     composable(Routes.SEARCH) { SearchScreen() }
                     composable(Routes.LIBRARY) { LibraryScreen() }
                     composable(Routes.SETTINGS) { SettingsScreen() }
+                    composable(Routes.EQUALIZER) { EqualizerScreen() }
                     composable(Routes.LIKED) { LikedScreen() }
                     composable(Routes.HISTORY) { HistoryScreen() }
                     composable(Routes.DOWNLOADS) { DownloadsScreen() }

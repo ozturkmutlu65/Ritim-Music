@@ -29,6 +29,7 @@ object Routes {
     const val SEARCH = "search"
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
+    const val EQUALIZER = "equalizer"
     const val LIKED = "liked"
     const val HISTORY = "history"
     const val DOWNLOADS = "downloads"
