@@ -212,6 +212,7 @@ fun RitimApp(openPlayerRequest: Int) {
 private fun BottomBar(navController: NavHostController) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val actions = LocalAppActions.current
 
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -223,12 +224,22 @@ private fun BottomBar(navController: NavHostController) {
             NavigationBarItem(
                 selected = selected,
                 onClick = {
-                    navController.navigate(tab.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+                    when {
+                        // Tapped again on its page: scroll up and refresh
+                        destination?.route == tab.route -> actions.reselect(tab.route)
+
+                        // On a page inside the tab (a radio category): back to the tab
+                        selected -> if (!navController.popBackStack(tab.route, false)) {
+                            navController.navigate(tab.route) { launchSingleTop = true }
                         }
-                        launchSingleTop = true
-                        restoreState = true
+
+                        else -> navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 },
                 icon = {

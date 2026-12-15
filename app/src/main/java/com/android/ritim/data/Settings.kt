@@ -22,7 +22,13 @@ class Settings(context: Context) {
         val dynamicColor: Boolean,
         val pureBlack: Boolean,
         val searchHistory: List<String>,
-    )
+        /** Country of the radio page, empty to follow [region] */
+        val radioCountry: String,
+    ) {
+        /** The country whose radio stations are shown, or [RadioRepository.WORLD] */
+        val radioCountryCode: String
+            get() = radioCountry.ifEmpty { region }
+    }
 
     private val preferences: SharedPreferences =
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -41,6 +47,8 @@ class Settings(context: Context) {
     }
 
     fun setAutoplay(enabled: Boolean) = update { it.copy(autoplay = enabled) }
+
+    fun setRadioCountry(code: String) = update { it.copy(radioCountry = code) }
 
     fun setStopOnTaskRemoved(enabled: Boolean) = update { it.copy(stopOnTaskRemoved = enabled) }
 
@@ -90,6 +98,7 @@ class Settings(context: Context) {
             ?.split(SEPARATOR)
             ?.filter { it.isNotBlank() }
             .orEmpty(),
+        radioCountry = preferences.getString(KEY_RADIO_COUNTRY, null).orEmpty(),
     )
 
     private fun save(values: Values) {
@@ -97,6 +106,7 @@ class Settings(context: Context) {
             .putString(KEY_REGION, values.region)
             .putString(KEY_LANGUAGE, values.language)
             .putBoolean(KEY_AUTOPLAY, values.autoplay)
+            .putString(KEY_RADIO_COUNTRY, values.radioCountry)
             .putBoolean(KEY_STOP_ON_TASK_REMOVED, values.stopOnTaskRemoved)
             .putString(KEY_THEME_MODE, values.themeMode.name)
             .putBoolean(KEY_DYNAMIC_COLOR, values.dynamicColor)
@@ -111,6 +121,7 @@ class Settings(context: Context) {
         private const val KEY_REGION = "region"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_AUTOPLAY = "autoplay"
+        private const val KEY_RADIO_COUNTRY = "radio_country"
         private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"

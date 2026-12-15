@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,9 +133,19 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current
 
+    val listState = rememberLazyListState()
+
     // Coming back here: pick up the songs played since (cheap if nothing changed)
     LaunchedEffect(Unit) {
         viewModel.load()
+    }
+
+    // Home tab tapped again: back to the top, new recommendations
+    LaunchedEffect(Unit) {
+        actions.reselects.filter { it == Routes.HOME }.collect {
+            if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0)
+            viewModel.load(force = true)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -175,6 +187,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(current.sections, key = { it.key }) { section ->

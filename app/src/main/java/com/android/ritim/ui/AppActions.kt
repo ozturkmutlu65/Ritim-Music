@@ -17,6 +17,9 @@ import com.android.ritim.data.model.MusicItem
 import com.android.ritim.data.model.Playlist
 import com.android.ritim.data.model.Song
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +68,17 @@ class AppActions(
 
     /** Song waiting for a playlist to be picked */
     var addToPlaylistSong by mutableStateOf<Song?>(null)
+
+    private val _reselects = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /**
+     * Routes of tabs tapped again while open: their screen scrolls up and refreshes.
+     */
+    val reselects: SharedFlow<String> = _reselects.asSharedFlow()
+
+    fun reselect(route: String) {
+        _reselects.tryEmit(route)
+    }
 
     fun showSongMenu(song: Song, userPlaylistId: String? = null) {
         menuSong = song

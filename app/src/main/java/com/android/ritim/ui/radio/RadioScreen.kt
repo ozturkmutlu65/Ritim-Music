@@ -1,6 +1,14 @@
 package com.android.ritim.ui.radio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.android.ritim.data.RadioRepository
+import kotlinx.coroutines.flow.filter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -127,7 +135,7 @@ class RadioViewModel : ViewModel() {
 
         viewModelScope.launch {
             Ritim.settings.values
-                .map { it.region }
+                .map { it.radioCountryCode }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect {
@@ -143,9 +151,10 @@ class RadioViewModel : ViewModel() {
         }
 
         viewModelScope.launch {
-            when (val result = Ritim.radio.country(Ritim.settings.current.region, force)) {
+            val countryCode = Ritim.settings.current.radioCountryCode
+            when (val result = Ritim.radio.country(countryCode, force)) {
                 is Result.Success -> _state.value = UiState.Content(
-                    withContext(Dispatchers.Default) { buildCatalog(result.data) }
+                    withContext(Dispatchers.Default) { buildCatalog(result.data, countryCode) }
                 )
 
                 is Result.Failure -> if (_state.value !is UiState.Content) {
@@ -184,7 +193,7 @@ class RadioViewModel : ViewModel() {
         }
     }
 
-    private fun buildCatalog(stations: List<RadioStation>): Catalog {
+    private fun buildCatalog(stations: List<RadioStation>, countryCode: String): Catalog {
         val categoryCounts = mutableMapOf<RadioCatalog.Category, Int>()
         val provinceCounts = mutableMapOf<String, Int>()
 
@@ -199,7 +208,10 @@ class RadioViewModel : ViewModel() {
 
         return Catalog(
             // Well known stations first; elsewhere than Turkey, the most listened
-            popular = RadioCatalog.wellKnown(stations).ifEmpty { stations.take(POPULAR_COUNT) },
+            popular = when (countryCode) {
+                "TR" -> RadioCatalog.wellKnown(stations).ifEmpty { stations.take(POPULAR_COUNT) }
+                else -> stations.take(POPULAR_COUNT)
+            },
             // In the enum's order (most asked first), empty ones left out
             categories = RadioCatalog.Category.entries.mapNotNull { category ->
                 categoryCounts[category]?.let { category to it }
@@ -235,17 +247,40 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
     val favoritesTitle = stringResource(R.string.radio_favorites)
     val popularTitle = stringResource(R.string.radio_popular)
     val categoriesTitle = stringResource(R.string.radio_categories)
-    val provincesTitle = stringResource(R.string.radio_provinces)
+    val settings by Ritim.settings.values.collectAsStateWithLifecycle()
+    val countryCode = settings.radioCountryCode
+    val isWorld = countryCode == RadioRepository.WORLD
+    val provincesTitle = stringResource(
+        if (countryCode == "TR") R.string.radio_provinces else R.string.radio_regions
+    )
+    var pickingCountry by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    // Radio tab tapped again: back to the top, stations loaded again
+    LaunchedEffect(Unit) {
+        actions.reselects.filter { it == Routes.RADIO }.collect {
+            viewModel.setQuery("")
+            if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0)
+            viewModel.load(force = true)
+        }
+    }
     val searchTitle = stringResource(R.string.radio_search_results)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.radio),
-            style = MaterialTheme.typography.headlineMedium,
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-        )
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.radio),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            CountryButton(countryCode = countryCode, onClick = { pickingCountry = true })
+        }
 
         TextField(
             value = query,
@@ -309,6 +344,7 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
                         StationList(
                             stations = catalog.popular,
                             source = popularTitle,
+                            listState = listState,
                             header = {
                                 if (favorites.isNotEmpty()) {
                                     item(key = "favorites_title") {
@@ -330,7 +366,7 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
                                     }
                                 }
 
-                                if (catalog.provinces.isNotEmpty()) {
+                                if (catalog.provinces.isNotEmpty() && !isWorld) {
                                     item(key = "provinces_title") {
                                         SectionHeader(title = provincesTitle)
                                     }
@@ -350,6 +386,17 @@ fun RadioScreen(viewModel: RadioViewModel = viewModel()) {
                 }
             }
         }
+    }
+
+    if (pickingCountry) {
+        CountryPickerDialog(
+            selected = countryCode,
+            onSelect = { code ->
+                pickingCountry = false
+                Ritim.settings.setRadioCountry(code)
+            },
+            onDismiss = { pickingCountry = false },
+        )
     }
 }
 
@@ -495,7 +542,7 @@ class RadioListViewModel(
     fun load() {
         _state.value = RadioViewModel.ListState.Loading
         viewModelScope.launch {
-            val result = Ritim.radio.country(Ritim.settings.current.region)
+            val result = Ritim.radio.country(Ritim.settings.current.radioCountryCode)
             _state.value = when (result) {
                 is Result.Success -> RadioViewModel.ListState.Content(
                     withContext(Dispatchers.Default) { result.data.filter(filter) }
@@ -622,6 +669,7 @@ private fun rememberPlayingStationId(): String? {
 private fun StationList(
     stations: List<RadioStation>,
     source: String,
+    listState: LazyListState = rememberLazyListState(),
     header: LazyListScope.() -> Unit = {},
 ) {
     val library by Ritim.library.library.collectAsStateWithLifecycle()
@@ -630,6 +678,7 @@ private fun StationList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {
         header()

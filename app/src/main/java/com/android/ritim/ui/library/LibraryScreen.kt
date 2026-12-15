@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import com.android.ritim.ui.Routes
 import com.android.ritim.ui.components.Artwork
 import com.android.ritim.ui.components.NameDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +68,18 @@ fun LibraryScreen() {
     var creating by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    // Library tab tapped again: back to the top, downloads read again
+    LaunchedEffect(Unit) {
+        actions.reselects.filter { it == Routes.LIBRARY }.collect {
+            if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(0)
+            refreshing = true
+            Downloads.refresh()
+            delay(REFRESH_FEEDBACK_MS)
+            refreshing = false
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -99,7 +114,7 @@ fun LibraryScreen() {
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "liked") {
                     LibraryRow(
                         title = stringResource(R.string.liked_songs),

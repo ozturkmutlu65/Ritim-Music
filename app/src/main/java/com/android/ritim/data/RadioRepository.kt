@@ -67,6 +67,45 @@ class RadioRepository {
     @Volatile
     private var cachedCountry: CachedCountry? = null
 
+    @Serializable
+    private data class CountryDto(
+        @SerialName("iso_3166_1") val code: String = "",
+        @SerialName("stationcount") val stationCount: Int = 0,
+    )
+
+    data class Country(
+        /** ISO 3166-1 code: "TR" */
+        val code: String,
+        val stationCount: Int,
+    )
+
+    @Volatile
+    private var cachedCountries: List<Country>? = null
+
+    /**
+     * Countries that have stations, most stations first.
+     */
+    suspend fun countries(): Result<List<Country>, Error> {
+        cachedCountries?.let { return Result.Success(it) }
+
+        val result = fetch("countries", {
+            addQueryParameter("order", "stationcount")
+            addQueryParameter("reverse", "true")
+        }) { body ->
+            json.decodeFromString(ListSerializer(CountryDto.serializer()), body)
+                .filter { it.code.length == 2 && it.stationCount > 0 }
+                .map { Country(it.code.uppercase(), it.stationCount) }
+                // A country can come twice (different spellings of its name)
+                .groupBy { it.code }
+                .map { (code, entries) -> Country(code, entries.sumOf { it.stationCount }) }
+                .sortedByDescending { it.stationCount }
+        }
+        if (result is Result.Success) {
+            cachedCountries = result.data
+        }
+        return result
+    }
+
     /**
      * All the stations of a country, most listened first. Categories and provinces are made
      * from these on the device, so it's one request, kept for a while.
@@ -85,10 +124,17 @@ class RadioRepository {
         }
 
         val result = stations("search") {
-            addQueryParameter("countrycode", countryCode)
+            when (countryCode) {
+                // Worldwide: the most listened stations of all countries
+                WORLD -> addQueryParameter("limit", WORLD_LIMIT.toString())
+
+                else -> {
+                    addQueryParameter("countrycode", countryCode)
+                    addQueryParameter("limit", COUNTRY_LIMIT.toString())
+                }
+            }
             addQueryParameter("order", "clickcount")
             addQueryParameter("reverse", "true")
-            addQueryParameter("limit", COUNTRY_LIMIT.toString())
         }
         if (result is Result.Success) {
             cachedCountry = CachedCountry(countryCode, now, result.data)
@@ -119,12 +165,28 @@ class RadioRepository {
     private suspend fun stations(
         endpoint: String,
         query: HttpUrl.Builder.() -> Unit,
-    ): Result<List<RadioStation>, Error> = withContext(Dispatchers.IO) {
+    ): Result<List<RadioStation>, Error> = fetch("stations/$endpoint", query) { body ->
+        json.decodeFromString(listSerializer, body)
+            .mapNotNull { it.toStation() }
+            .distinctBy { it.url }
+            // The same station added several times: keep the most listened
+            .distinctBy { RadioCatalog.normalize(it.name) to it.country }
+            .also { stations -> stations.forEach { knownStations[it.id] = it } }
+    }
+
+    /**
+     * GET a Radio Browser JSON endpoint, trying the other servers if one fails.
+     */
+    private suspend fun <T> fetch(
+        path: String,
+        query: HttpUrl.Builder.() -> Unit,
+        parse: (String) -> T,
+    ): Result<T, Error> = withContext(Dispatchers.IO) {
         val servers = listOf(preferredServer) + SERVERS.filter { it != preferredServer }
         var lastError = Error.IO
 
         for (server in servers) {
-            val url = "$server/json/stations/$endpoint".toHttpUrl().newBuilder()
+            val url = "$server/json/$path".toHttpUrl().newBuilder()
                 .addQueryParameter("hidebroken", "true")
                 .apply(query)
                 .build()
@@ -138,15 +200,10 @@ class RadioRepository {
                     }
 
                     val body = response.body?.string() ?: throw IOException("Empty response")
-                    val stations = json.decodeFromString(listSerializer, body)
-                        .mapNotNull { it.toStation() }
-                        .distinctBy { it.url }
-                        // The same station added several times: keep the most listened
-                        .distinctBy { RadioCatalog.normalize(it.name) to it.country }
+                    val data = parse(body)
 
                     preferredServer = server
-                    stations.forEach { knownStations[it.id] = it }
-                    return@withContext Result.Success(stations)
+                    return@withContext Result.Success(data)
                 }
             } catch (e: IOException) {
                 Log.w(LOG_TAG, "$server failed", e)
@@ -199,7 +256,11 @@ class RadioRepository {
             "https://all.api.radio-browser.info",
         )
 
+        /** Country code for stations of all countries */
+        const val WORLD = "WORLD"
+
         private const val COUNTRY_LIMIT = 3000
+        private const val WORLD_LIMIT = 1000
         private const val COUNTRY_CACHE_MS = 30 * 60 * 1000L
         private const val SEARCH_LIMIT = 60
     }
