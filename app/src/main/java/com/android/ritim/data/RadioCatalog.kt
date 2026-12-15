@@ -161,29 +161,134 @@ object RadioCatalog {
     }
 
     /**
-     * The name to show for a station: the official name of well known ones ("JOY TÜRK
-     * TURKEY" is "Joy Türk"), all caps names in normal case ("RADYO MAVI" is "Radyo Mavi").
+     * The name to show for a station, Radio Browser's names being whatever whoever added the
+     * station typed:
+     * - well known stations get their official name ("JOY TÜRK TURKEY" is "Joy Türk")
+     * - others are cleaned up: no bitrate, frequency, codec or "Official", no description after
+     *   a dash ("Radyo X - Türkü Radyosu"), Turkish letters put back ("TURKU" is "Türkü") and
+     *   normal capitals ("RADYO MAVI ISTANBUL" is "Radyo Mavi İstanbul")
      */
     fun displayName(name: String, countryCode: String?): String {
-        val trimmed = name.trim().replace(SPACES, " ")
-        if (countryCode.equals("TR", ignoreCase = true)) {
-            val forms = nameForms(trimmed)
-            WELL_KNOWN.firstOrNull { known -> known.variants.any { it in forms } }
-                ?.let { return it.name }
-        }
+        val isTurkish = countryCode.equals("TR", ignoreCase = true)
+        val original = name.trim().replace(SPACES, " ")
 
-        val letters = trimmed.filter { it.isLetter() }
-        if (letters.length >= 3 && letters.all { it.isUpperCase() }) {
-            return trimmed.split(' ').joinToString(" ") { word ->
-                when (word in ACRONYMS) {
-                    true -> word
-                    false -> word.lowercase(TURKISH).replaceFirstChar { it.titlecase(TURKISH) }
-                }
-            }
-        }
+        officialName(original, isTurkish)?.let { return it }
 
-        return trimmed
+        val cleaned = clean(original, isTurkish).ifBlank { original }
+        return officialName(cleaned, isTurkish) ?: cleaned
     }
+
+    private fun officialName(name: String, isTurkish: Boolean): String? {
+        if (!isTurkish) {
+            return null
+        }
+        val forms = nameForms(name)
+        return WELL_KNOWN.firstOrNull { known -> known.variants.any { it in forms } }?.name
+    }
+
+    private fun clean(name: String, isTurkish: Boolean): String {
+        // Notes in brackets: "(Official)", "[128k]"
+        val withoutNotes = name.replace(BRACKETS, " ").replace(SPACES, " ").trim()
+
+        // A description after a separator: "Radyo X - Türkü Radyosu", "Radyo X | Canlı"
+        val main = withoutNotes.split(SEPARATORS)
+            .map { it.trim() }
+            .firstOrNull { part -> normalize(part).replace(GENERIC_WORDS, "").count { it.isLetter() } >= 2 }
+            ?: withoutNotes
+
+        val tokens = main.split(' ').filter { it.isNotEmpty() }
+        val kept = tokens.filterIndexed { index, token -> !isNoise(token, index, tokens.size) }
+            .ifEmpty { tokens }
+
+        return kept.mapIndexed { index, token -> fixWord(token, index, isTurkish) }
+            .joinToString(" ")
+            .trim(' ', '-', '|', ':', ',', '.', '_', '/')
+    }
+
+    /**
+     * Words that say nothing about the station: bitrates, codecs, frequencies, "Official"...
+     */
+    private fun isNoise(token: String, index: Int, count: Int): Boolean {
+        val raw = token.trim(',', '.', ';', '!', '*').lowercase(Locale.ROOT)
+        if (raw.isEmpty() || raw in NOISE_WORDS || NOISE_PATTERN.matches(raw)) {
+            return true
+        }
+        // "Virgin Radio Turkey": an English country name at the end
+        return index == count - 1 && count > 1 && raw in TRAILING_COUNTRY
+    }
+
+    /**
+     * Capitals and Turkish letters of one word.
+     */
+    private fun fixWord(token: String, index: Int, isTurkish: Boolean): String {
+        val upper = token.uppercase(Locale.ROOT)
+        ACRONYMS.firstOrNull { it == upper }?.let { return it }
+
+        val letters = token.filter { it.isLetter() }
+        if (letters.isEmpty()) {
+            return token
+        }
+
+        // Typed without Turkish letters: "TURKU", "Super", "istanbul"
+        if (isTurkish && token.all { it.code < 128 }) {
+            val key = normalize(token)
+            (WORD_FIXES[key] ?: PROVINCE_NAMES[key])?.let { return it }
+        }
+
+        val allUpper = letters.all { it.isUpperCase() }
+        val allLower = letters.all { it.isLowerCase() }
+        if (!allUpper && !allLower) {
+            // Already has its own capitals: "DamarTurk", "JoyFM"
+            return token
+        }
+
+        val lower = token.map {
+            when (it) {
+                'I', 'İ' -> 'i'
+                else -> it.lowercaseChar()
+            }
+        }.joinToString("")
+
+        // Numbers with a suffix stay lower case: "90lar", "45lik"
+        if (lower.first().isDigit()) {
+            return lower
+        }
+        if (index > 0 && lower in LOWERCASE_WORDS) {
+            return lower
+        }
+
+        val first = lower.first()
+        val capital = when {
+            isTurkish && first == 'i' -> 'İ'
+            else -> first.uppercaseChar()
+        }
+        return capital + lower.drop(1)
+    }
+
+    private val BRACKETS = Regex("[(\\[{][^)\\]}]*[)\\]}]")
+    private val SEPARATORS = Regex("\\s+[-–—:•]+\\s+|\\s*[|•]\\s*|\\s+//\\s+")
+    private val NOISE_PATTERN = Regex(
+        "[0-9]+(kbps|kbit|kb|k)|kbps|[0-9]{2,3}[.,][0-9]{1,2}|[0-9]{2,3}[.,][0-9]{1,2}mhz|mhz|24/7"
+    )
+    private val NOISE_WORDS = setOf(
+        "aac", "aac+", "he-aac", "mp3", "ogg", "opus", "flac", "hls", "m3u8",
+        "official", "resmi", "resmî", "canli", "canlı", "live", "stream", "online", "hd", "hq",
+    )
+    private val TRAILING_COUNTRY = setOf("turkey", "tr")
+    private val LOWERCASE_WORDS = setOf("ve", "ile", "de", "da", "ft", "feat", "of", "the", "and")
+
+    /** Words often typed without Turkish letters, by [normalize]d form */
+    private val WORD_FIXES = listOf(
+        "Türk", "Türkçe", "Türkü", "Türküler", "Türkülerle", "Türkiye", "Süper", "Müzik",
+        "Müziği", "Müzikleri", "Şarkı", "Şarkılar", "Şarkıları", "Nağme", "Nağmeler", "Açık",
+        "Güzel", "Gönül", "Gönlüm", "Özgür", "Yıldız", "Yıldızlar", "Dünya", "Kültür", "Çocuk",
+        "Genç", "Güney", "Doğu", "Batı", "Özel", "Güncel", "Güneş", "Ateş", "Yeşil", "Kırmızı",
+        "Altın", "Özlem", "Çağrı", "Dağ", "Dağı", "Karşıyaka", "Üsküdar", "Kadıköy",
+        "Beşiktaş", "Fenerbahçe", "Çukurova", "Gündem", "Sohbet", "Yöresel", "Halkı",
+        "Gönüller", "Sevdalı", "Aşık", "Ağıt", "Düğün", "Oyun", "Havası", "Havaları", "Ezgi",
+        "Ezgiler", "Sıla", "Gurbet", "Damar", "Hüzün", "Sevgi", "Işık", "Ilık", "Kalbim", "Diyanet",
+        "İlk", "Aşk", "Aşkın", "Sevdası", "Gönülden", "Düşler", "Yüzyıl", "Şehir", "Köy",
+    ).associateBy { normalize(it) }
 
     /**
      * Normalized forms of a station name to compare with [WELL_KNOWN] variants, each with
@@ -213,8 +318,11 @@ object RadioCatalog {
     )
     private val SPACES = Regex(" +")
 
-    /** Words kept in capitals when a name is changed from all caps */
-    private val ACRONYMS = setOf("FM", "AM", "TRT", "NTV", "CNN", "TV", "HD", "BBC", "DJ", "R&B")
+    /** Words kept in capitals */
+    private val ACRONYMS = setOf(
+        "FM", "AM", "TRT", "NTV", "CNN", "TV", "BBC", "DJ", "R&B", "TGRT", "TMB", "TSM", "THM",
+        "ODTÜ", "İTÜ", "AKP", "CHP", "UK", "USA", "NRJ", "RTL", "RFI", "VOA",
+    )
 
     /**
      * National stations everyone knows, in the order they're shown. Variants are how the
@@ -331,6 +439,9 @@ object RadioCatalog {
 
     /** Province names that are also common words, not trusted in station names */
     private val AMBIGUOUS_NAMES = setOf("batman", "van", "mus", "ordu", "kars", "bolu", "rize")
+
+    /** Province names by [normalize]d form, without the aliases (a name stays as written) */
+    private val PROVINCE_NAMES: Map<String, String> = PROVINCES.associateBy { normalize(it) }
 
     private val PROVINCES_BY_KEY: Map<String, String> =
         PROVINCES.associateBy { normalize(it) } + ALIASES

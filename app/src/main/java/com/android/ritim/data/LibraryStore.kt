@@ -168,7 +168,15 @@ class LibraryStore(context: Context) {
 
     private fun load(): Library = try {
         when (file.exists()) {
-            true -> json.decodeFromString(Library.serializer(), file.readText())
+            true -> json.decodeFromString(Library.serializer(), file.readText()).let { library ->
+                // Favorite stations saved before their names were cleaned up
+                library.copy(
+                    stations = library.stations.map {
+                        it.copy(name = RadioCatalog.displayName(it.name, it.country))
+                    }
+                )
+            }
+
             false -> Library()
         }
     } catch (e: IOException) {
