@@ -25,7 +25,10 @@ class RitimWidget : AppWidgetProvider() {
     data class Content(
         val title: String? = null,
         val artist: String? = null,
+        /** Rounded cover */
         val artwork: Bitmap? = null,
+        /** Cover blurred and tinted ([WidgetArt.background]) */
+        val background: Bitmap? = null,
         val isPlaying: Boolean = false,
     )
 
@@ -94,6 +97,24 @@ class RitimWidget : AppWidgetProvider() {
                     null -> setImageViewResource(R.id.widget_artwork, R.drawable.ic_widget_artwork)
                     else -> setImageViewBitmap(R.id.widget_artwork, artwork)
                 }
+                when (val background = content.background) {
+                    null -> setImageViewResource(
+                        R.id.widget_background,
+                        R.drawable.widget_background_default,
+                    )
+
+                    else -> setImageViewBitmap(R.id.widget_background, background)
+                }
+                setTextViewText(
+                    R.id.widget_label,
+                    context.getString(
+                        when {
+                            title == null -> R.string.widget_label
+                            content.isPlaying -> R.string.now_playing
+                            else -> R.string.widget_paused
+                        }
+                    ),
+                )
 
                 setImageViewResource(
                     R.id.widget_play_pause,

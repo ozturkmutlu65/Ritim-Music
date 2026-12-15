@@ -30,6 +30,7 @@ import com.android.ritim.data.model.RADIO_ID_PREFIX
 import com.android.ritim.data.youtube.YouTube
 import com.android.ritim.ui.MainActivity
 import com.android.ritim.widget.RitimWidget
+import com.android.ritim.widget.WidgetArt
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -427,6 +428,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var widgetArtworkUrl: String? = null
     private var widgetArtwork: Bitmap? = null
+    private var widgetBackground: Bitmap? = null
     private var widgetArtworkJob: Job? = null
 
     private val extrasListener = object : Player.Listener {
@@ -483,21 +485,25 @@ class PlaybackService : MediaLibraryService() {
         if (artworkUrl != widgetArtworkUrl) {
             widgetArtworkUrl = artworkUrl
             widgetArtwork = null
+            widgetBackground = null
             widgetArtworkJob?.cancel()
             if (artworkUrl != null) {
                 widgetArtworkJob = scope.launch {
-                    val bitmap = withContext(Dispatchers.IO) {
+                    val art = withContext(Dispatchers.IO) {
                         runCatching {
                             val request = ImageRequest.Builder(this@PlaybackService)
                                 .data(artworkUrl)
                                 .size(WIDGET_ARTWORK_SIZE)
                                 .allowHardware(false)
                                 .build()
-                            imageLoader.execute(request).image?.toBitmap()
+                            imageLoader.execute(request).image?.toBitmap()?.let { cover ->
+                                WidgetArt.artwork(cover) to WidgetArt.background(cover)
+                            }
                         }.getOrNull()
                     }
                     if (widgetArtworkUrl == artworkUrl) {
-                        widgetArtwork = bitmap
+                        widgetArtwork = art?.first
+                        widgetBackground = art?.second
                         updateWidget()
                     }
                 }
@@ -510,7 +516,8 @@ class PlaybackService : MediaLibraryService() {
                 title = metadata?.title?.toString(),
                 artist = metadata?.artist?.toString(),
                 artwork = widgetArtwork,
-                isPlaying = player.isPlaying,
+                background = widgetBackground,
+                isPlaying = player.isPlaying || player.playWhenReady,
             ),
         )
     }

@@ -215,6 +215,8 @@
 
     <!-- Widget -->
     <string name="widget_idle">Müzik çalmıyor</string>
+    <string name="widget_label">Ritim</string>
+    <string name="widget_paused">Duraklatıldı</string>
     <string name="widget_description">Çalan şarkı ve oynatma düğmeleri</string>
 
     <!-- Listening -->
