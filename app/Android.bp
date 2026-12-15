@@ -1,0 +1,46 @@
+//
+// Rhythm, built from source in the ROM (packages/apps/Rhythm), in place of Twelve.
+// The marked sections are filled by ./gradlew generateBp; the rest is kept.
+//
+
+android_app {
+    name: "Rhythm",
+
+    srcs: ["src/main/java/**/*.kt"],
+    resource_dirs: ["src/main/res"],
+    manifest: "src/main/AndroidManifest.xml",
+
+    sdk_version: "36",
+    product_specific: true,
+
+    aaptflags: [
+        // DO NOT EDIT THIS SECTION MANUALLY
+        "--version-name",
+        "1.0",
+        "--version-code",
+        "1",
+    ],
+
+    overrides: ["Music"],
+
+    kotlin_plugins: [
+        "kotlin-serialize-compiler-plugin",
+    ],
+
+    static_libs: [
+        // DO NOT EDIT THIS SECTION MANUALLY
+    ],
+
+    optimize: {
+        optimize: true,
+        proguard_flags_files: ["proguard-rules.pro"],
+        shrink_resources: true,
+    },
+}
+
+// vendor/lineage lists Twelve in PRODUCT_PACKAGES; with Twelve's project removed from
+// the manifest, this name brings in Rhythm instead.
+phony {
+    name: "Twelve",
+    required: ["Rhythm"],
+}

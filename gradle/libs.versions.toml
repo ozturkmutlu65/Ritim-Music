@@ -6,6 +6,7 @@ coil = "3.0.4"
 compose-bom = "2026.04.01"
 core = "1.18.0-alpha01"
 desugar = "2.1.5"
+generateBp = "+"
 kotlinx-coroutines = "1.10.1"
 kotlinx-serialization = "1.7.3"
 lifecycle = "2.10.0-alpha04"
@@ -17,6 +18,7 @@ okhttp = "4.12.0"
 palette = "1.0.0"
 
 [libraries]
+androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose-bom" }
@@ -44,6 +46,7 @@ android-desugar = { group = "com.android.tools", name = "desugar_jdk_libs_nio", 
 newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor", version.ref = "newpipe-extractor" }
 
 [plugins]
+lineageos-generatebp = { id = "org.lineageos.generatebp", version.ref = "generateBp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
