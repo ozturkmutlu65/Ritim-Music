@@ -65,7 +65,7 @@ android_app {
         "androidx.navigation_navigation-runtime",
         "androidx.navigationevent_navigationevent",
         "androidx.navigationevent_navigationevent-compose",
-        "androidx.palette_palette-ktx",
+        "androidx.palette_palette",
         "androidx.savedstate_savedstate",
         "androidx.savedstate_savedstate-compose",
         "androidx.window_window-core",
