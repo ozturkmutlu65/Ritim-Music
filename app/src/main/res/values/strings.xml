@@ -217,6 +217,24 @@
     <string name="widget_idle">Müzik çalmıyor</string>
     <string name="widget_description">Çalan şarkı ve oynatma düğmeleri</string>
 
+    <!-- Listening -->
+    <string name="playback_speed">Çalma hızı</string>
+    <string name="playback_speed_normal">Normal (1x)</string>
+    <string name="settings_crossfade">Geçiş efekti (crossfade)</string>
+    <string name="settings_crossfade_off">Kapalı</string>
+    <string name="settings_crossfade_summary">Şarkı bitmeden bir sonraki yavaşça başlar, ikisi bu süre boyunca karışır.</string>
+    <string name="seconds_short">%1$d sn</string>
+    <string name="settings_normalize">Ses seviyesi dengeleme</string>
+    <string name="settings_normalize_summary">Bütün şarkılar aynı yükseklikte çalar</string>
+    <string name="settings_quality_wifi">Ses kalitesi (Wi-Fi)</string>
+    <string name="settings_quality_mobile">Ses kalitesi (mobil veri)</string>
+    <string name="quality_high">Yüksek</string>
+    <string name="quality_normal">Normal</string>
+    <string name="quality_low">Düşük (veri tasarrufu)</string>
+    <string name="moods_and_genres">Ruh hali ve türler</string>
+    <string name="reorder">Sırayı değiştir</string>
+    <string name="auto_playlists">Çalma listeleri</string>
+
     <!-- Common -->
     <string name="back">Geri</string>
     <string name="close">Kapat</string>

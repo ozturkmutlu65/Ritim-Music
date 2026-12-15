@@ -48,6 +48,7 @@ class PlayerConnection(private val context: Context) {
         val hasPrevious: Boolean = false,
         /** Where the queue was started from: "Liked songs", an album title... */
         val source: String? = null,
+        val speed: Float = 1f,
     ) {
         /** A live radio station is playing: no seeking, no duration */
         val isLive: Boolean
@@ -240,6 +241,8 @@ class PlayerConnection(private val context: Context) {
         }
     }
 
+    fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed) }
+
     fun toggleShuffle() = withController {
         it.shuffleModeEnabled = !it.shuffleModeEnabled
     }
@@ -304,6 +307,7 @@ class PlayerConnection(private val context: Context) {
             hasNext = controller.hasNextMediaItem(),
             hasPrevious = controller.hasPreviousMediaItem(),
             source = controller.playlistMetadata.title?.toString(),
+            speed = controller.playbackParameters.speed,
         )
     }
 

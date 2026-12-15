@@ -20,7 +20,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.model.RADIO_ID_PREFIX
@@ -31,8 +34,10 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +45,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,9 +59,14 @@ import kotlinx.coroutines.withContext
  * - records the listening history used by the home page
  */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaLibrarySession? = null
+
+    private lateinit var crossfader: Crossfader
+    private lateinit var queueStore: QueueStore
+    private lateinit var libraryTree: LibraryTree
+    private var saveJob: Job? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -81,10 +92,31 @@ class PlaybackService : MediaSessionService() {
         player.addListener(queueListener)
         player.addListener(extrasListener)
 
+        crossfader = Crossfader(this, player, dataSourceFactory, scope)
+        crossfader.start()
+        queueStore = QueueStore(this)
+        libraryTree = LibraryTree(this)
+
         // Equalizer on the player's audio, set again whenever the settings change
         AudioEffects.attach(player.audioSessionId, Ritim.settings.current)
         scope.launch {
-            Ritim.settings.values.collect { AudioEffects.apply(it) }
+            Ritim.settings.values.collect {
+                AudioEffects.apply(it)
+                crossfader.onSettingsChanged()
+            }
+        }
+
+        // Where the music stopped last time, paused
+        queueStore.load()?.let { queueStore.restore(player, it) }
+
+        // Keep the position saved while playing
+        scope.launch {
+            while (true) {
+                delay(POSITION_SAVE_INTERVAL_MS)
+                if (player.isPlaying) {
+                    scheduleSave(0L)
+                }
+            }
         }
 
         // Sleep timer
@@ -99,8 +131,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, player)
-            .setCallback(sessionCallback)
+        mediaSession = MediaLibrarySession.Builder(this, player, sessionCallback)
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -120,7 +151,8 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // The app was swiped away from recents: end everything, unless the user wants the
@@ -131,6 +163,11 @@ class PlaybackService : MediaSessionService() {
             return
         }
 
+        // Saved first, to start from here next time
+        saveJob?.cancel()
+        queueStore.snapshot(player)?.let { queueStore.save(it) }
+
+        crossfader.release()
         player.stop()
         player.clearMediaItems()
         SleepTimer.cancel()
@@ -150,6 +187,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        saveJob?.cancel()
+        if (::player.isInitialized && mediaSession != null) {
+            queueStore.snapshot(player)?.let { queueStore.save(it) }
+            crossfader.release()
+        }
         scope.cancel()
         AudioEffects.release()
         RitimWidget.update(this, RitimWidget.Content())
@@ -162,15 +204,158 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private val sessionCallback = object : MediaSession.Callback {
+    private fun scheduleSave(delayMs: Long = SAVE_DELAY_MS) {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(delayMs)
+            val snapshot = queueStore.snapshot(player) ?: return@launch
+            withContext(Dispatchers.IO) { queueStore.save(snapshot) }
+        }
+    }
+
+    private val sessionCallback = object : MediaLibrarySession.Callback {
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(
-            mediaItems.map { it.withPlaybackUri() }
+            mediaItems.map { item ->
+                // Browsers (Android Auto) give back only the media ID
+                when (item.mediaMetadata.title) {
+                    null -> libraryTree.item(item.mediaId) ?: item
+                    else -> item
+                }.withPlaybackUri()
+            }
         )
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // One item picked in a folder of a browser: play the folder from it
+            if (mediaItems.size == 1 && controller.packageName != packageName) {
+                libraryTree.expand(mediaItems.first().mediaId)?.let { (items, index) ->
+                    return Futures.immediateFuture(
+                        MediaSession.MediaItemsWithStartPosition(
+                            items.map { it.withPlaybackUri() },
+                            index,
+                            C.TIME_UNSET,
+                        )
+                    )
+                }
+            }
+
+            return Futures.transform(
+                onAddMediaItems(mediaSession, controller, mediaItems),
+                { items ->
+                    MediaSession.MediaItemsWithStartPosition(items, startIndex, startPositionMs)
+                },
+                MoreExecutors.directExecutor(),
+            )
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = queueStore.load()
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException())
+            val items = saved.mediaItems()
+            if (items.isEmpty()) {
+                return Futures.immediateFailedFuture(UnsupportedOperationException())
+            }
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(
+                    items,
+                    saved.index.coerceIn(items.indices),
+                    saved.positionMs,
+                )
+            )
+        }
+
+        // Browsing (Android Auto)
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            LibraryResult.ofItem(
+                libraryTree.root(),
+                LibraryParams.Builder().setExtras(LibraryTree.rootExtras()).build(),
+            )
+        )
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            scope.future<LibraryResult<ImmutableList<MediaItem>>> {
+                val children = withContext(Dispatchers.IO) { libraryTree.children(parentId) }
+                when {
+                    children == null -> LibraryResult.ofError<ImmutableList<MediaItem>>(
+                        LibraryResult.RESULT_ERROR_BAD_VALUE
+                    )
+
+                    page > 0 -> LibraryResult.ofItemList(ImmutableList.of<MediaItem>(), params)
+                    else -> LibraryResult.ofItemList(ImmutableList.copyOf(children), params)
+                }
+            }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            when (val item = libraryTree.item(mediaId)) {
+                null -> LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                else -> LibraryResult.ofItem(item, null)
+            }
+        )
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            scope.launch {
+                val results = withContext(Dispatchers.IO) { libraryTree.search(query) }
+                searchResults[query] = results
+                session.notifySearchResultChanged(browser, query, results.size, params)
+            }
+            return Futures.immediateFuture(LibraryResult.ofVoid())
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            scope.future<LibraryResult<ImmutableList<MediaItem>>> {
+                val results = searchResults[query]
+                    ?: withContext(Dispatchers.IO) { libraryTree.search(query) }
+                LibraryResult.ofItemList(
+                    when (page) {
+                        0 -> ImmutableList.copyOf(results)
+                        else -> ImmutableList.of<MediaItem>()
+                    },
+                    params,
+                )
+            }
     }
+
+    private val searchResults = mutableMapOf<String, List<MediaItem>>()
 
     // Errors
 
@@ -260,6 +445,33 @@ class PlaybackService : MediaSessionService() {
 
         override fun onEvents(player: Player, events: Player.Events) {
             updateWidget()
+
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_PLAYLIST_METADATA_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                )
+            ) {
+                scheduleSave()
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            crossfader.onIsPlayingChanged(isPlaying)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                crossfader.onSeek()
+            }
         }
     }
 
@@ -305,6 +517,8 @@ class PlaybackService : MediaSessionService() {
 
     private val queueListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            crossfader.onMediaItemTransition(mediaItem)
+
             if (mediaItem?.mediaId != staleStreamRetryMediaId) {
                 staleStreamRetryMediaId = null
             }
@@ -412,5 +626,8 @@ class PlaybackService : MediaSessionService() {
         private const val AUTOPLAY_RETRY_MS = 30_000L
 
         private const val WIDGET_ARTWORK_SIZE = 256
+
+        private const val SAVE_DELAY_MS = 1_000L
+        private const val POSITION_SAVE_INTERVAL_MS = 15_000L
     }
 }

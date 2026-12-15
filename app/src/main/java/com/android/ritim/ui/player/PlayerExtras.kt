@@ -309,3 +309,44 @@ private fun TimerOption(text: String, selected: Boolean, onClick: () -> Unit) {
         }
     }
 }
+
+// Playback speed
+
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+fun formatSpeed(speed: Float): String =
+    (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()).replace('.', ',') + "x"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpeedSheet(speed: Float, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.playback_speed),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SPEEDS.forEach { option ->
+                TimerOption(
+                    text = when (option) {
+                        1f -> stringResource(R.string.playback_speed_normal)
+                        else -> formatSpeed(option)
+                    },
+                    selected = kotlin.math.abs(option - speed) < 0.01f,
+                ) {
+                    Ritim.player.setSpeed(option)
+                    onDismiss()
+                }
+            }
+        }
+    }
+}

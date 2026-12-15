@@ -46,6 +46,17 @@ data class Playlist(
 ) : MusicItem
 
 /**
+ * A mood or genre to browse: "Chill", "Workout", "Türkçe Pop"...
+ */
+data class Mood(
+    val title: String,
+    val browseId: String,
+    val params: String?,
+    /** ARGB color */
+    val color: Long?,
+)
+
+/**
  * A titled group of items: a home carousel, a search shelf, an artist section.
  */
 data class Section(

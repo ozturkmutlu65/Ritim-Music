@@ -58,6 +58,7 @@ import com.android.ritim.ui.detail.LikedScreen
 import com.android.ritim.ui.detail.PlaylistScreen
 import com.android.ritim.ui.detail.UserPlaylistScreen
 import com.android.ritim.ui.home.HomeScreen
+import com.android.ritim.ui.home.MoodScreen
 import com.android.ritim.ui.library.LibraryScreen
 import com.android.ritim.ui.player.MiniPlayer
 import com.android.ritim.ui.player.NowPlayingScreen
@@ -151,6 +152,26 @@ fun RitimApp(openPlayerRequest: Int) {
                     composable(Routes.LIBRARY) { LibraryScreen() }
                     composable(Routes.SETTINGS) { SettingsScreen() }
                     composable(Routes.EQUALIZER) { EqualizerScreen() }
+                    composable(
+                        Routes.MOOD,
+                        arguments = listOf(
+                            navArgument("browseId") { type = NavType.StringType },
+                            navArgument("params") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("title") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                        ),
+                    ) { entry ->
+                        MoodScreen(
+                            browseId = entry.arguments?.getString("browseId").orEmpty(),
+                            params = entry.arguments?.getString("params")?.ifEmpty { null },
+                            title = entry.arguments?.getString("title").orEmpty(),
+                        )
+                    }
                     composable(Routes.LIKED) { LikedScreen() }
                     composable(Routes.HISTORY) { HistoryScreen() }
                     composable(Routes.DOWNLOADS) { DownloadsScreen() }

@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.Settings
+import com.android.ritim.data.youtube.YouTubeMusicClient
 import com.android.ritim.ui.LocalAppActions
 import com.android.ritim.ui.Routes
 import com.android.ritim.ui.detail.ConfirmDialog
@@ -60,6 +62,9 @@ fun SettingsScreen() {
     var pickingLanguage by remember { mutableStateOf(false) }
     var pickingTheme by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var pickingCrossfade by remember { mutableStateOf(false) }
+    var pickingQualityWifi by remember { mutableStateOf(false) }
+    var pickingQualityMobile by remember { mutableStateOf(false) }
 
     val displayLocale = Locale.getDefault()
 
@@ -115,6 +120,30 @@ fun SettingsScreen() {
                 summary = stringResource(R.string.settings_stop_on_close_summary),
                 checked = settings.stopOnTaskRemoved,
                 onCheckedChange = { Ritim.settings.setStopOnTaskRemoved(it) },
+            )
+            ClickRow(
+                title = stringResource(R.string.settings_crossfade),
+                summary = when (settings.crossfadeSeconds) {
+                    0 -> stringResource(R.string.settings_crossfade_off)
+                    else -> stringResource(R.string.seconds_short, settings.crossfadeSeconds)
+                },
+                onClick = { pickingCrossfade = true },
+            )
+            SwitchRow(
+                title = stringResource(R.string.settings_normalize),
+                summary = stringResource(R.string.settings_normalize_summary),
+                checked = settings.normalizeVolume,
+                onCheckedChange = { Ritim.settings.setNormalizeVolume(it) },
+            )
+            ClickRow(
+                title = stringResource(R.string.settings_quality_wifi),
+                summary = stringResource(settings.qualityWifi.label()),
+                onClick = { pickingQualityWifi = true },
+            )
+            ClickRow(
+                title = stringResource(R.string.settings_quality_mobile),
+                summary = stringResource(settings.qualityMobile.label()),
+                onClick = { pickingQualityMobile = true },
             )
 
             ClickRow(
@@ -224,6 +253,35 @@ fun SettingsScreen() {
         )
     }
 
+    if (pickingQualityWifi || pickingQualityMobile) {
+        val wifi = pickingQualityWifi
+        ChoiceDialog(
+            title = stringResource(
+                if (wifi) R.string.settings_quality_wifi else R.string.settings_quality_mobile
+            ),
+            options = YouTubeMusicClient.Quality.entries.map { it.name to stringResource(it.label()) },
+            selected = (if (wifi) settings.qualityWifi else settings.qualityMobile).name,
+            onSelect = { name ->
+                YouTubeMusicClient.Quality.entries.firstOrNull { it.name == name }?.let {
+                    if (wifi) Ritim.settings.setQualityWifi(it) else Ritim.settings.setQualityMobile(it)
+                }
+                pickingQualityWifi = false
+                pickingQualityMobile = false
+            },
+            onDismiss = {
+                pickingQualityWifi = false
+                pickingQualityMobile = false
+            },
+        )
+    }
+
+    if (pickingCrossfade) {
+        CrossfadeDialog(
+            seconds = settings.crossfadeSeconds,
+            onDismiss = { pickingCrossfade = false },
+        )
+    }
+
     if (confirmClearHistory) {
         ConfirmDialog(
             text = stringResource(R.string.clear_history_confirm),
@@ -239,6 +297,55 @@ fun SettingsScreen() {
 
 private fun regionLocale(code: String): Locale =
     runCatching { Locale.Builder().setRegion(code).build() }.getOrDefault(Locale.ROOT)
+
+private fun YouTubeMusicClient.Quality.label() = when (this) {
+    YouTubeMusicClient.Quality.HIGH -> R.string.quality_high
+    YouTubeMusicClient.Quality.NORMAL -> R.string.quality_normal
+    YouTubeMusicClient.Quality.LOW -> R.string.quality_low
+}
+
+@Composable
+private fun CrossfadeDialog(seconds: Int, onDismiss: () -> Unit) {
+    var value by remember { mutableStateOf(seconds.toFloat()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_crossfade)) },
+        text = {
+            Column {
+                Text(
+                    text = when (value.toInt()) {
+                        0 -> stringResource(R.string.settings_crossfade_off)
+                        else -> stringResource(R.string.seconds_short, value.toInt())
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Slider(
+                    value = value,
+                    onValueChange = { value = it },
+                    valueRange = 0f..Settings.MAX_CROSSFADE_SECONDS.toFloat(),
+                    steps = Settings.MAX_CROSSFADE_SECONDS - 1,
+                )
+                Text(
+                    text = stringResource(R.string.settings_crossfade_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    Ritim.settings.setCrossfadeSeconds(value.toInt())
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
 
 private fun Settings.ThemeMode.label() = when (this) {
     Settings.ThemeMode.SYSTEM -> R.string.theme_system

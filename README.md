@@ -40,6 +40,11 @@ YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, he
   - Bölgendeki popüler canlı radyo istasyonları ve istasyon arama
   - Favori istasyonlar
   - Radio Browser üzerinden
+- **Dinleme:** crossfade (1-12 sn), ses seviyesi dengeleme, çalma hızı (0,5x-2x),
+  Wi-Fi ve mobil veri için ayrı ses kalitesi, ekolayzır, uyku zamanlayıcı, şarkı sözleri
+- **Keşif:** ruh hali ve türler (YouTube Music)
+- **Kolaylık:** sırada ve çalma listelerinde sürükle-bırak, kaldığın yerden devam,
+  ana ekran widget'ı, Android Auto
 - **Arka planda çalma:** Bildirim ve kilit ekranı kontrolleriyle.
 - **Bozuk akışlar:** Süresi dolan akış adresi (403) bir kez yeniden alınır, çalınamayan şarkı atlanır.
 - **Ayarlar:**

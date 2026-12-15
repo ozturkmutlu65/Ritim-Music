@@ -2,6 +2,7 @@ package com.android.ritim.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.android.ritim.data.youtube.YouTubeMusicClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,12 @@ class Settings(context: Context) {
         val equalizerBands: List<Int>,
         /** 0..1000 */
         val bassBoost: Int,
+        val qualityWifi: YouTubeMusicClient.Quality,
+        val qualityMobile: YouTubeMusicClient.Quality,
+        /** Crossfade between songs, 0 for none */
+        val crossfadeSeconds: Int,
+        /** Play every song at the same loudness */
+        val normalizeVolume: Boolean,
     ) {
         /** The country whose radio stations are shown, or [RadioRepository.WORLD] */
         val radioCountryCode: String
@@ -84,6 +91,16 @@ class Settings(context: Context) {
     fun setBassBoost(strength: Int) = update {
         it.copy(equalizerEnabled = true, bassBoost = strength.coerceIn(0, 1000))
     }
+
+    fun setQualityWifi(quality: YouTubeMusicClient.Quality) = update { it.copy(qualityWifi = quality) }
+
+    fun setQualityMobile(quality: YouTubeMusicClient.Quality) =
+        update { it.copy(qualityMobile = quality) }
+
+    fun setCrossfadeSeconds(seconds: Int) =
+        update { it.copy(crossfadeSeconds = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS)) }
+
+    fun setNormalizeVolume(enabled: Boolean) = update { it.copy(normalizeVolume = enabled) }
 
     fun resetEqualizer() = update {
         it.copy(equalizerPreset = -1, equalizerBands = listOf(), bassBoost = 0)
@@ -145,7 +162,16 @@ class Settings(context: Context) {
             ?.mapNotNull { it.trim().toIntOrNull() }
             .orEmpty(),
         bassBoost = preferences.getString(KEY_BASS_BOOST, null)?.toIntOrNull() ?: 0,
+        qualityWifi = quality(KEY_QUALITY_WIFI, YouTubeMusicClient.Quality.HIGH),
+        qualityMobile = quality(KEY_QUALITY_MOBILE, YouTubeMusicClient.Quality.NORMAL),
+        crossfadeSeconds = preferences.getString(KEY_CROSSFADE, null)?.toIntOrNull() ?: 0,
+        normalizeVolume = preferences.getBoolean(KEY_NORMALIZE_VOLUME, true),
     )
+
+    private fun quality(key: String, default: YouTubeMusicClient.Quality) =
+        preferences.getString(key, null)
+            ?.let { name -> YouTubeMusicClient.Quality.entries.firstOrNull { it.name == name } }
+            ?: default
 
     private fun save(values: Values) {
         preferences.edit()
@@ -157,6 +183,10 @@ class Settings(context: Context) {
             .putString(KEY_EQUALIZER_PRESET, values.equalizerPreset.toString())
             .putString(KEY_EQUALIZER_BANDS, values.equalizerBands.joinToString(","))
             .putString(KEY_BASS_BOOST, values.bassBoost.toString())
+            .putString(KEY_QUALITY_WIFI, values.qualityWifi.name)
+            .putString(KEY_QUALITY_MOBILE, values.qualityMobile.name)
+            .putString(KEY_CROSSFADE, values.crossfadeSeconds.toString())
+            .putBoolean(KEY_NORMALIZE_VOLUME, values.normalizeVolume)
             .putBoolean(KEY_STOP_ON_TASK_REMOVED, values.stopOnTaskRemoved)
             .putString(KEY_THEME_MODE, values.themeMode.name)
             .putBoolean(KEY_DYNAMIC_COLOR, values.dynamicColor)
@@ -176,6 +206,12 @@ class Settings(context: Context) {
         private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
         private const val KEY_EQUALIZER_BANDS = "equalizer_bands"
         private const val KEY_BASS_BOOST = "bass_boost"
+        private const val KEY_QUALITY_WIFI = "quality_wifi"
+        private const val KEY_QUALITY_MOBILE = "quality_mobile"
+        private const val KEY_CROSSFADE = "crossfade_seconds"
+        private const val KEY_NORMALIZE_VOLUME = "normalize_volume"
+
+        const val MAX_CROSSFADE_SECONDS = 12
         private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"

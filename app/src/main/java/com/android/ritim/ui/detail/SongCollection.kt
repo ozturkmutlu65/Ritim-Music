@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import com.android.ritim.ui.components.DragHandle
+import com.android.ritim.ui.components.rememberReorderState
+import com.android.ritim.ui.components.reorderableItem
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,6 +106,38 @@ fun SongCollection(
 ) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    // A user playlist can be reordered: its songs as shown, moved while dragging
+    val reorderable = userPlaylistId != null
+    val local = remember(userPlaylistId) { mutableStateListOf(*songs.toTypedArray()) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(songs, dragging) {
+        if (!dragging && local.toList() != songs) {
+            local.clear()
+            local.addAll(songs)
+        }
+    }
+    val reorder = rememberReorderState(
+        listState = listState,
+        onMove = { from, to ->
+            dragging = true
+            val fromIndex = local.indexOfFirst { "$SONG_KEY${it.id}" == from }
+            val toIndex = local.indexOfFirst { "$SONG_KEY${it.id}" == to }
+            if (fromIndex >= 0 && toIndex >= 0) {
+                local.add(toIndex, local.removeAt(fromIndex))
+            }
+        },
+        onDrop = { key ->
+            val from = songs.indexOfFirst { "$SONG_KEY${it.id}" == key }
+            val to = local.indexOfFirst { "$SONG_KEY${it.id}" == key }
+            if (userPlaylistId != null && from >= 0 && to >= 0 && from != to) {
+                Ritim.library.moveInPlaylist(userPlaylistId, from, to)
+            }
+            dragging = false
+        },
+        canMoveOver = { key -> (key as? String)?.startsWith(SONG_KEY) == true },
+    )
     val appActions = LocalAppActions.current
     val playerState by Ritim.player.state.collectAsStateWithLifecycle()
     val downloads by Downloads.items.collectAsStateWithLifecycle()
@@ -114,6 +153,7 @@ fun SongCollection(
     Box(modifier = modifier.fillMaxSize()) {
         val list: @Composable () -> Unit = {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
@@ -242,7 +282,27 @@ fun SongCollection(
                     }
                 }
 
-                itemsIndexed(songs, key = { index, song -> "$index/${song.id}" }) { index, song ->
+                if (reorderable) {
+                    // User playlist: drag songs by their handle to reorder
+                    items(local, key = { "$SONG_KEY${it.id}" }) { song ->
+                        SongRow(
+                            song = song,
+                            onClick = { appActions.openItem(song, local.toList(), source) },
+                            onMore = { appActions.showSongMenu(song, userPlaylistId) },
+                            isCurrent = song.id == currentId,
+                            modifier = reorderableItem(reorder, "$SONG_KEY${song.id}"),
+                            trailing = {
+                                downloads[song.id]?.let { DownloadBadge(it) }
+                                Box(
+                                    modifier = Modifier.size(40.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    DragHandle(reorder, "$SONG_KEY${song.id}")
+                                }
+                            },
+                        )
+                    }
+                } else itemsIndexed(songs, key = { index, song -> "$index/${song.id}" }) { index, song ->
                     SongRow(
                         song = song,
                         onClick = { appActions.openItem(song, songs, source) },
@@ -336,3 +396,5 @@ fun DownloadBadge(download: Downloads.Item) {
 
 /** How long the refresh indicator stays: reading local data is instant */
 private const val REFRESH_FEEDBACK_MS = 400L
+
+private const val SONG_KEY = "song/"

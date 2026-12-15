@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ fun NowPlayingScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showSpeed by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
@@ -503,6 +505,18 @@ fun NowPlayingScreen(
                         tint = Color.White,
                     )
                 }
+                if (!state.isLive) {
+                    TextButton(onClick = { showSpeed = true }) {
+                        Text(
+                            text = formatSpeed(state.speed),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = when (state.speed) {
+                                1f -> Color.White
+                                else -> MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showQueue = true }) {
                     Icon(
@@ -525,6 +539,10 @@ fun NowPlayingScreen(
 
     if (showSleepTimer) {
         SleepTimerSheet(onDismiss = { showSleepTimer = false })
+    }
+
+    if (showSpeed) {
+        SpeedSheet(speed = state.speed, onDismiss = { showSpeed = false })
     }
 }
 

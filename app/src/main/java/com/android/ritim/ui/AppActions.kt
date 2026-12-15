@@ -30,6 +30,7 @@ object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val EQUALIZER = "equalizer"
+    const val MOOD = "mood/{browseId}?params={params}&title={title}"
     const val LIKED = "liked"
     const val HISTORY = "history"
     const val DOWNLOADS = "downloads"
@@ -45,6 +46,9 @@ object Routes {
     fun artist(id: String) = "artist/${Uri.encode(id)}"
     fun playlist(id: String) = "playlist/${Uri.encode(id)}"
     fun userPlaylist(id: String) = "user_playlist/${Uri.encode(id)}"
+    fun mood(browseId: String, params: String?, title: String) =
+        "mood/${Uri.encode(browseId)}?params=${Uri.encode(params.orEmpty())}&title=${Uri.encode(title)}"
+
     fun radioCategory(key: String) = "radio/category/${Uri.encode(key)}"
     fun radioProvince(name: String) = "radio/province/${Uri.encode(name)}"
 }

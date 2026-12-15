@@ -10,6 +10,7 @@ import com.android.ritim.data.model.Album
 import com.android.ritim.data.model.AlbumPage
 import com.android.ritim.data.model.Artist
 import com.android.ritim.data.model.ArtistPage
+import com.android.ritim.data.model.Mood
 import com.android.ritim.data.model.MusicItem
 import com.android.ritim.data.model.Playlist
 import com.android.ritim.data.model.PlaylistPage
@@ -184,6 +185,41 @@ class MusicRepository(
             ?.takeIf { it.size >= MIN_HIT_SONGS }
             ?.map { it.toSong() }
     }
+
+    // Moods and genres
+
+    @Volatile
+    private var cachedMoods: Pair<String, List<Mood>>? = null
+
+    /**
+     * YouTube Music's moods and genres, for the region's language.
+     */
+    suspend fun moods(): List<Mood> {
+        val key = "${settings.current.region}/${settings.current.language}"
+        cachedMoods?.takeIf { it.first == key }?.let { return it.second }
+
+        val moods = client.moodsAndGenres().getOrNull()
+            ?.let { YouTubeMusicParser.parseMoodGroups(it) }
+            ?.flatMap { group -> group.moods }
+            ?.distinctBy { it.browseId to it.params }
+            ?.map { Mood(it.title, it.browseId, it.params, it.color) }
+            .orEmpty()
+        if (moods.isNotEmpty()) {
+            cachedMoods = key to moods
+        }
+        return moods
+    }
+
+    /**
+     * The page of a mood or genre: playlists, albums and songs, in shelves.
+     */
+    suspend fun moodPage(browseId: String, params: String?): Result<List<Section>, Error> =
+        client.browse(browseId, params).map { response ->
+            YouTubeMusicParser.parseShelves(response)
+                .mapIndexed { index, shelf -> shelf.toSection("mood_$index") }
+                .map { section -> section.copy(items = section.items.distinctBy { it.kindKey() }) }
+                .filter { it.items.isNotEmpty() && it.title.isNotBlank() }
+        }
 
     // Search
 

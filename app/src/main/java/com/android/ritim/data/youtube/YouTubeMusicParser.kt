@@ -44,6 +44,25 @@ data class YtmHeader(
 )
 
 /**
+ * A mood or genre of YouTube Music's "Moods & genres" page.
+ */
+data class YtmMood(
+    val title: String,
+    val browseId: String,
+    val params: String?,
+    /** ARGB color of its stripe */
+    val color: Long?,
+)
+
+/**
+ * A group of moods or genres: "Moods & moments", "Genres".
+ */
+data class YtmMoodGroup(
+    val title: String?,
+    val moods: List<YtmMood>,
+)
+
+/**
  * Lenient parser for InnerTube responses.
  *
  * YouTube reshuffles its response layout often, so instead of following exact paths this
@@ -168,6 +187,46 @@ object YouTubeMusicParser {
             }
         }
     }.distinct()
+
+    /**
+     * The groups of the "Moods & genres" page.
+     */
+    fun parseMoodGroups(root: JsonElement): List<YtmMoodGroup> = buildList {
+        walk(root) { key, value ->
+            if (key == "gridRenderer" && value is JsonObject) {
+                val moods = (value["items"] as? JsonArray).orEmpty().mapNotNull { item ->
+                    (item as? JsonObject)?.obj("musicNavigationButtonRenderer")?.let { parseMood(it) }
+                }
+                if (moods.isNotEmpty()) {
+                    add(YtmMoodGroup(shelfTitle(value), moods))
+                }
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun parseMood(button: JsonObject): YtmMood? {
+        val title = runsText(button["buttonText"]) ?: return null
+        val endpoint = button.obj("clickCommand")?.obj("browseEndpoint") ?: return null
+        val browseId = endpoint.str("browseId") ?: return null
+        return YtmMood(
+            title = title,
+            browseId = browseId,
+            params = endpoint.str("params"),
+            color = button.obj("solid")?.str("leftStripeColor")?.toLongOrNull(),
+        )
+    }
+
+    /**
+     * How loud a song is compared to YouTube's reference level, from a "player" response.
+     * Positive is louder.
+     */
+    fun parseLoudnessDb(root: JsonElement): Double? = root.obj("playerConfig")
+        ?.obj("audioConfig")
+        ?.let { it.str("loudnessDb") ?: it.str("perceptualLoudnessDb") }
+        ?.toDoubleOrNull()
 
     /**
      * A token to load the next page of a list.

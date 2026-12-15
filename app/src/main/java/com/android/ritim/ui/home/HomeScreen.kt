@@ -1,6 +1,15 @@
 package com.android.ritim.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.ritim.R
 import com.android.ritim.Ritim
 import com.android.ritim.data.Result
+import com.android.ritim.data.model.Mood
 import com.android.ritim.data.model.MusicItem
 import com.android.ritim.data.model.Section
 import com.android.ritim.data.model.Song
@@ -75,10 +85,22 @@ class HomeViewModel : ViewModel() {
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
 
+    private val _moods = MutableStateFlow<List<Mood>>(listOf())
+    val moods = _moods.asStateFlow()
+
+    private fun loadMoods() {
+        viewModelScope.launch {
+            _moods.value = withContext(Dispatchers.IO) {
+                runCatching { Ritim.repository.moods() }.getOrNull().orEmpty()
+            }
+        }
+    }
+
     private var loading = false
 
     init {
         load()
+        loadMoods()
 
         // Another region or language: another home page
         viewModelScope.launch {
@@ -89,6 +111,7 @@ class HomeViewModel : ViewModel() {
                 .collect {
                     _state.value = UiState.Loading
                     load(force = true)
+                    loadMoods()
                 }
         }
     }
@@ -131,6 +154,7 @@ class HomeViewModel : ViewModel() {
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val moods by viewModel.moods.collectAsStateWithLifecycle()
     val actions = LocalAppActions.current
 
     val listState = rememberLazyListState()
@@ -190,6 +214,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                     state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
+                    if (moods.isNotEmpty()) {
+                        item(key = "moods") {
+                            MoodsRow(moods)
+                        }
+                    }
                     items(current.sections, key = { it.key }) { section ->
                         SectionView(section)
                     }
@@ -279,5 +308,56 @@ private fun openHomeItem(actions: AppActions, item: MusicItem, source: String) {
     when (item) {
         is Song -> actions.startRadio(item, source)
         else -> actions.openItem(item)
+    }
+}
+
+/**
+ * YouTube Music's moods and genres, as colored tiles in two rows.
+ */
+@Composable
+private fun MoodsRow(moods: List<Mood>) {
+    val actions = LocalAppActions.current
+
+    Column {
+        SectionHeader(title = stringResource(R.string.moods_and_genres))
+        LazyHorizontalGrid(
+            rows = GridCells.Fixed(2),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(108.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(moods, key = { "${it.browseId}/${it.params}" }) { mood ->
+                val stripe = mood.color?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                Row(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable {
+                            actions.navigate(Routes.mood(mood.browseId, mood.params, mood.title))
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(6.dp)
+                            .fillMaxHeight()
+                            .background(stripe),
+                    )
+                    Text(
+                        text = mood.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+            }
+        }
     }
 }

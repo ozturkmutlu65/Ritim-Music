@@ -66,12 +66,22 @@ object Downloads {
     }
 
     /**
-     * Network data source that also resolves `ytmstream://` URIs.
+     * Network data source that also resolves `ytmstream://` URIs, for playback.
+     */
+    private val playbackUpstreamFactory: DataSource.Factory by lazy {
+        ResolvingDataSource.Factory(
+            DefaultDataSource.Factory(appContext, httpDataSourceFactory),
+            StreamResolver,
+        )
+    }
+
+    /**
+     * Same for downloads, always in the best quality.
      */
     val upstreamDataSourceFactory: DataSource.Factory by lazy {
         ResolvingDataSource.Factory(
             DefaultDataSource.Factory(appContext, httpDataSourceFactory),
-            StreamResolver,
+            StreamResolver.ForDownloads,
         )
     }
 
@@ -82,7 +92,7 @@ object Downloads {
     val playbackDataSourceFactory: DataSource.Factory by lazy {
         CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(upstreamDataSourceFactory)
+            .setUpstreamDataSourceFactory(playbackUpstreamFactory)
             .setCacheWriteDataSinkFactory(null)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }

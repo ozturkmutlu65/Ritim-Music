@@ -20,7 +20,24 @@ object StreamResolver : ResolvingDataSource.Resolver {
 
     fun uriOf(videoId: String): Uri = "$SCHEME://$AUTHORITY/$videoId".toUri()
 
-    override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+    /**
+     * Quality to play at, decided by the app (Wi-Fi or mobile data setting).
+     */
+    @Volatile
+    var playbackQuality: () -> YouTubeMusicClient.Quality = { YouTubeMusicClient.Quality.HIGH }
+
+    override fun resolveDataSpec(dataSpec: DataSpec): DataSpec =
+        resolve(dataSpec, playbackQuality())
+
+    /**
+     * Downloads are always in the best quality, whatever the network.
+     */
+    object ForDownloads : ResolvingDataSource.Resolver {
+        override fun resolveDataSpec(dataSpec: DataSpec): DataSpec =
+            resolve(dataSpec, YouTubeMusicClient.Quality.HIGH)
+    }
+
+    private fun resolve(dataSpec: DataSpec, quality: YouTubeMusicClient.Quality): DataSpec {
         val uri = dataSpec.uri
         if (uri.scheme != SCHEME) {
             return dataSpec
@@ -31,7 +48,7 @@ object StreamResolver : ResolvingDataSource.Resolver {
 
         val client = YouTube.current ?: throw IOException("YouTube Music isn't ready")
 
-        val stream = client.resolveStreamBlocking(videoId)
+        val stream = client.resolveStreamBlocking(videoId, quality)
             ?: throw IOException(
                 client.failureReason(videoId) ?: "No playable stream for $videoId"
             )

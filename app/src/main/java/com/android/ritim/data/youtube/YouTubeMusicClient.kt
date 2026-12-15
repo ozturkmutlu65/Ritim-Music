@@ -20,6 +20,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import com.android.ritim.data.executeAsync
 import com.android.ritim.data.Error
 import com.android.ritim.data.Result
+import com.android.ritim.data.Result.Companion.getOrNull
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
@@ -170,11 +171,29 @@ class YouTubeMusicClient(
         }
     }
 
-    suspend fun browse(browseId: String) = request(
+    suspend fun browse(browseId: String, params: String? = null) = request(
         InnerTubeClient.WEB_REMIX,
         "browse",
     ) {
         put("browseId", browseId)
+        params?.let { put("params", it) }
+    }
+
+    suspend fun moodsAndGenres() = browse(MOODS_AND_GENRES_BROWSE_ID)
+
+    private val loudnessCache = ConcurrentHashMap<String, Double>()
+
+    /**
+     * How loud a song is compared to YouTube's reference level (positive is louder), null if
+     * YouTube didn't say. Used to play every song at the same loudness.
+     */
+    suspend fun loudnessDb(videoId: String): Double? {
+        loudnessCache[videoId]?.let { return it }
+        val loudness = request(InnerTubeClient.WEB_REMIX, "player") {
+            put("videoId", videoId)
+        }.getOrNull()?.let { YouTubeMusicParser.parseLoudnessDb(it) }
+        loudness?.let { loudnessCache[videoId] = it }
+        return loudness
     }
 
     suspend fun search(query: String, filter: SearchFilter? = null) = request(
@@ -238,8 +257,8 @@ class YouTubeMusicClient(
      * Resolve a playable audio stream. This blocks, call it from a background thread
      * (Media3 loader threads are fine).
      */
-    fun resolveStreamBlocking(videoId: String): Stream? {
-        streamCache[videoId]?.takeIf {
+    fun resolveStreamBlocking(videoId: String, quality: Quality = Quality.HIGH): Stream? {
+        streamCache[streamKey(videoId, quality)]?.takeIf {
             it.expiresAtMs - System.currentTimeMillis() > STREAM_EXPIRY_MARGIN_MS
         }?.let { return it }
 
@@ -247,7 +266,7 @@ class YouTubeMusicClient(
         failureReasons.remove(videoId)
 
         val stream = try {
-            pickAudioStream(fetchStreamExtractor(videoId), videoId)
+            pickAudioStream(fetchStreamExtractor(videoId), videoId, quality)
         } catch (e: IOException) {
             Log.e(LOG_TAG, "Failed to fetch streams of $videoId", e)
             failureReasons[videoId] = describe(e)
@@ -264,7 +283,7 @@ class YouTubeMusicClient(
 
         when (stream) {
             null -> Log.w(LOG_TAG, "No playable audio stream for $videoId")
-            else -> streamCache[videoId] = stream
+            else -> streamCache[streamKey(videoId, quality)] = stream
         }
 
         return stream
@@ -283,7 +302,24 @@ class YouTubeMusicClient(
     }
 
     fun invalidateStream(videoId: String) {
+        Quality.entries.forEach { streamCache.remove(streamKey(videoId, it)) }
         streamCache.remove(videoId)
+    }
+
+    private fun streamKey(videoId: String, quality: Quality) = "$videoId/${quality.name}"
+
+    /**
+     * Audio quality, chosen in the settings for Wi-Fi and for mobile data.
+     */
+    enum class Quality {
+        /** The best available (usually Opus ~160 kbps) */
+        HIGH,
+
+        /** Around 128 kbps */
+        NORMAL,
+
+        /** The smallest (~50-70 kbps), saves mobile data */
+        LOW,
     }
 
     private fun fetchStreamExtractor(videoId: String): StreamExtractor =
@@ -294,7 +330,11 @@ class YouTubeMusicClient(
     /**
      * Pick the best progressive audio stream, preferring the original audio track and Opus.
      */
-    private fun pickAudioStream(extractor: StreamExtractor, videoId: String? = null): Stream? {
+    private fun pickAudioStream(
+        extractor: StreamExtractor,
+        videoId: String? = null,
+        quality: Quality = Quality.HIGH,
+    ): Stream? {
         val allAudioStreams = try {
             extractor.audioStreams
         } catch (e: ExtractionException) {
@@ -309,12 +349,21 @@ class YouTubeMusicClient(
             it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
         }
 
-        val best: NewPipeStream = original.ifEmpty { streams }
-            .maxWithOrNull(
-                compareBy<AudioStream> {
-                    if (it.format == MediaFormat.WEBMA_OPUS) 1 else 0
-                }.thenBy { it.averageBitrate }
+        val candidates = original.ifEmpty { streams }
+        fun AudioStream.kbps() = averageBitrate.takeIf { it > 0 } ?: bitrate.takeIf { it > 0 }?.let { it / 1000 } ?: 0
+        val opusFirst = compareBy<AudioStream> { if (it.format == MediaFormat.WEBMA_OPUS) 1 else 0 }
+        val best: NewPipeStream = when (quality) {
+            Quality.HIGH -> candidates.maxWithOrNull(opusFirst.thenBy { it.kbps() })
+            Quality.NORMAL -> candidates.minWithOrNull(
+                compareBy<AudioStream> { kotlin.math.abs(it.kbps() - NORMAL_KBPS) }
+                    .thenByDescending { if (it.format == MediaFormat.WEBMA_OPUS) 1 else 0 }
             )
+            Quality.LOW -> candidates.filter { it.kbps() > 0 }
+                .minWithOrNull(compareBy<AudioStream> { it.kbps() }.thenByDescending {
+                    if (it.format == MediaFormat.WEBMA_OPUS) 1 else 0
+                })
+                ?: candidates.maxWithOrNull(opusFirst.thenBy { it.kbps() })
+        }
             ?: muxedFallback(extractor)
             ?: run {
                 val formats = allAudioStreams.joinToString {
@@ -325,7 +374,7 @@ class YouTubeMusicClient(
                 return null
             }
 
-        Log.i(LOG_TAG, "Picked ${best.format} (${best.deliveryMethod})")
+        Log.i(LOG_TAG, "Picked ${best.format} (${best.deliveryMethod}) for $quality")
 
         val url = best.content
         val expire = Uri.parse(url).getQueryParameter("expire")?.toLongOrNull()
@@ -480,6 +529,8 @@ class YouTubeMusicClient(
         private const val NEW_RELEASES_BROWSE_ID = "FEmusic_new_releases"
 
         private const val STREAM_EXPIRY_MARGIN_MS = 10 * 60 * 1000L
+        private const val NORMAL_KBPS = 128
+        private const val MOODS_AND_GENRES_BROWSE_ID = "FEmusic_moods_and_genres"
         private const val DEFAULT_STREAM_LIFETIME_MS = 5 * 60 * 60 * 1000L
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
