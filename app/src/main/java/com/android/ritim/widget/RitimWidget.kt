@@ -92,7 +92,7 @@ open class RitimWidget : AppWidgetProvider() {
         private const val ACTION_SUGGESTION = "com.android.ritim.widget.SUGGESTION"
         private const val EXTRA_INDEX = "index"
 
-        const val SUGGESTION_COUNT = 3
+        const val SUGGESTION_COUNT = 5
 
         @Volatile
         private var lastContent = Content()
@@ -238,6 +238,8 @@ open class RitimWidget : AppWidgetProvider() {
             Row(R.id.widget_s1, R.id.widget_s1_thumbnail, R.id.widget_s1_title, R.id.widget_s1_artist),
             Row(R.id.widget_s2, R.id.widget_s2_thumbnail, R.id.widget_s2_title, R.id.widget_s2_artist),
             Row(R.id.widget_s3, R.id.widget_s3_thumbnail, R.id.widget_s3_title, R.id.widget_s3_artist),
+            Row(R.id.widget_s4, R.id.widget_s4_thumbnail, R.id.widget_s4_title, R.id.widget_s4_artist),
+            Row(R.id.widget_s5, R.id.widget_s5_thumbnail, R.id.widget_s5_title, R.id.widget_s5_artist),
         )
 
         private const val REQUEST_SUGGESTION = 100
