@@ -510,6 +510,17 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        // The next songs of the queue, for the large widget
+        val suggestions = upcomingIndices(RitimWidget.SUGGESTION_COUNT).map { index ->
+            val song = player.getMediaItemAt(index).toSong()
+            RitimWidget.Suggestion(
+                song = song,
+                queueIndex = index,
+                thumbnail = song.thumbnailUrl?.let { widgetThumbnails[it] },
+            )
+        }
+        loadWidgetThumbnails(suggestions.mapNotNull { it.song.thumbnailUrl })
+
         RitimWidget.update(
             this,
             RitimWidget.Content(
@@ -518,8 +529,65 @@ class PlaybackService : MediaLibraryService() {
                 artwork = widgetArtwork,
                 background = widgetBackground,
                 isPlaying = player.isPlaying || player.playWhenReady,
+                suggestions = suggestions,
             ),
         )
+    }
+
+    /**
+     * Playlist indexes of the songs that play after the current one (shuffle aware).
+     */
+    private fun upcomingIndices(count: Int): List<Int> {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) {
+            return listOf()
+        }
+        val result = mutableListOf<Int>()
+        var index = player.currentMediaItemIndex
+        while (result.size < count) {
+            index = timeline.getNextWindowIndex(
+                index,
+                Player.REPEAT_MODE_OFF,
+                player.shuffleModeEnabled,
+            )
+            if (index == C.INDEX_UNSET || index == player.currentMediaItemIndex) {
+                break
+            }
+            result.add(index)
+        }
+        return result
+    }
+
+    /** Small covers of the suggested songs, by URL, the last few kept */
+    private val widgetThumbnails = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) =
+            size > MAX_WIDGET_THUMBNAILS
+    }
+    private val loadingThumbnails = mutableSetOf<String>()
+
+    private fun loadWidgetThumbnails(urls: List<String>) {
+        val missing = urls.filter { it !in widgetThumbnails && it !in loadingThumbnails }
+        if (missing.isEmpty()) {
+            return
+        }
+        loadingThumbnails.addAll(missing)
+        scope.launch {
+            missing.forEach { url ->
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val request = ImageRequest.Builder(this@PlaybackService)
+                            .data(url)
+                            .size(WIDGET_THUMBNAIL_SIZE)
+                            .allowHardware(false)
+                            .build()
+                        imageLoader.execute(request).image?.toBitmap()
+                    }.getOrNull()
+                }
+                loadingThumbnails.remove(url)
+                bitmap?.let { widgetThumbnails[url] = it }
+            }
+            updateWidget()
+        }
     }
 
     private val queueListener = object : Player.Listener {
@@ -633,6 +701,8 @@ class PlaybackService : MediaLibraryService() {
         private const val AUTOPLAY_RETRY_MS = 30_000L
 
         private const val WIDGET_ARTWORK_SIZE = 256
+        private const val WIDGET_THUMBNAIL_SIZE = 128
+        private const val MAX_WIDGET_THUMBNAILS = 12
 
         private const val SAVE_DELAY_MS = 1_000L
         private const val POSITION_SAVE_INTERVAL_MS = 15_000L
