@@ -6,6 +6,12 @@ YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, he
 - **En düşük Android sürümü:** 11 (API 30)
 - **Lisans:** GPL-3.0 (NewPipe Extractor nedeniyle)
 
+## Ekran görüntüleri
+
+| Ana sayfa | Şu an çalıyor | Sıra | Radyo |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.jpg" width="200" alt="Ana sayfa"> | <img src="docs/screenshots/player.jpg" width="200" alt="Şu an çalıyor"> | <img src="docs/screenshots/queue.jpg" width="200" alt="Sıra"> | <img src="docs/screenshots/radio.jpg" width="200" alt="Radyo"> |
+
 ## Özellikler
 
 - **Ana sayfa:**
@@ -53,24 +59,3 @@ YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, he
   - Tema (sistem, koyu, açık)
   - Dinamik renk
   - Tam siyah
-
-## Termux'ta derleme
-
-Ortam Twelve için kurulanla aynı: JDK 21, Android SDK (platform 36, build-tools), `~/.gradle/gradle.properties` içinde `android.aapt2FromMavenOverride`.
-
-```sh
-git clone https://github.com/ozturkmutlu65/Ritim-Music
-cd Ritim-Music
-export JAVA_HOME=$PREFIX/lib/jvm/java-21-openjdk
-echo "sdk.dir=$HOME/android-sdk" > local.properties
-cp ../android_packages_apps_Twelve/keystore.properties .   # imzalama (isteğe bağlı)
-./gradlew assembleRelease
-```
-
-APK şurada oluşur: `app/build/outputs/apk/release/app-release.apk`.
-
-`keystore.properties` içinde `storeFile`, `storePassword`, `keyAlias` ve `keyPassword` bulunur. Bu dosya commit edilmez.
-
-## ROM'a ekleme
-
-APK'yı recovery üzerinden `/product/app/Ritim/Ritim.apk` olarak kopyala. İzinler `0644` olmalı.
