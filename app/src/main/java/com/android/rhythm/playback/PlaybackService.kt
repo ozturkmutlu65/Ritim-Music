@@ -82,7 +82,7 @@ class PlaybackService : MediaLibraryService() {
         // Downloaded songs from the download cache, the rest streamed ([StreamResolver])
         val dataSourceFactory = Downloads.playbackDataSourceFactory
 
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, BufferedRenderersFactory(this))
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)

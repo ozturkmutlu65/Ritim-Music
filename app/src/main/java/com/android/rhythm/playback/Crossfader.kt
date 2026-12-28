@@ -185,7 +185,7 @@ class Crossfader(
     private fun prepareTail(item: MediaItem, handoffMs: Long) {
         releaseTail()
 
-        tail = ExoPlayer.Builder(context)
+        tail = ExoPlayer.Builder(context, BufferedRenderersFactory(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
