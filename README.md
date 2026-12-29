@@ -4,6 +4,7 @@ YouTube Music ve canlı radyolarla çalışan, Spotify tarzı arayüze sahip, he
 
 - **Paket:** `com.android.rhythm`
 - **En düşük Android sürümü:** 11 (API 30)
+- **Diller:** Telefonun dilini izler: Türkçe, İngilizce ve 17 dil daha (çevirisi olmayan dilde İngilizce)
 - **Lisans:** GPL-3.0 (NewPipe Extractor nedeniyle)
 
 ## Ekran görüntüleri
